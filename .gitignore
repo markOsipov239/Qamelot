@@ -1,0 +1,12 @@
+.context/
+
+node_modules/
+.pnpm-store/
+dist/
+logs/
+
+# Локальные значения. В репозитории остаётся .env.example
+.env
+.env.*
+!.env.example
+

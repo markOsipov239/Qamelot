@@ -1,0 +1,29 @@
+{
+  "name": "@qamelot/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "test": "node --test dist/config.test.js dist/auth/password.test.js dist/auth/cookies.test.js dist/auth/auth.service.test.js dist/auth/superadmin.test.js dist/agent/agent.service.test.js dist/agent/chat-client.test.js dist/agent/instructions.test.js dist/agent/saved-filter-reply.test.js dist/agent/service-api.test.js dist/db/unavailable.test.js dist/ops/database-url.test.js dist/ops/database-sql.test.js dist/ops/database-browser.test.js dist/logs/log-file.test.js dist/logs/http-log.test.js dist/logs/request-trace.test.js dist/directory/visible-users.test.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.9",
+    "@nestjs/core": "^11.1.9",
+    "@nestjs/platform-express": "^11.1.9",
+    "@nestjs/swagger": "^11.2.3",
+    "@qamelot/contracts": "workspace:*",
+    "drizzle-orm": "^0.44.7",
+    "pg": "^8.16.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.10.1",
+    "@types/pg": "^8.15.6",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,46 @@
+import { Module, type DynamicModule } from "@nestjs/common";
+import type { Pool } from "pg";
+
+import { AgentModule } from "./agent/agent.module.js";
+import type { LlmEndpoint } from "./agent/chat-client.js";
+import { AuthModule } from "./auth/auth.module.js";
+import { AuthService } from "./auth/auth.service.js";
+import { DrizzleAuthStore } from "./auth/drizzle-auth.store.js";
+import { verifyPassword } from "./auth/password.js";
+import type { AppDatabase } from "./db/database.js";
+import { DirectoryController } from "./directory/directory.controller.js";
+import { DirectoryStore } from "./directory/directory.store.js";
+import { HealthController } from "./health.controller.js";
+import { LogFile } from "./logs/log-file.js";
+import { DatabaseBrowser } from "./ops/database-browser.js";
+import { OpsController } from "./ops/ops.controller.js";
+import { SearchFilterController } from "./search/search-filter.controller.js";
+import { SearchFilterStore } from "./search/search-filter.store.js";
+
+@Module({})
+export class AppModule {
+  static register(
+    db: AppDatabase,
+    pool: Pool,
+    databaseUrl: string,
+    logs: LogFile,
+    endpoint: LlmEndpoint,
+  ): DynamicModule {
+    const auth = new AuthService(new DrizzleAuthStore(db), { verify: verifyPassword });
+    const filters = new SearchFilterStore(db);
+    return {
+      module: AppModule,
+      imports: [AuthModule.register(auth), AgentModule.register(db, auth, endpoint, pool, databaseUrl, logs, filters)],
+      controllers: [HealthController, DirectoryController, OpsController, SearchFilterController],
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: DirectoryStore, useValue: new DirectoryStore(db) },
+        { provide: SearchFilterStore, useValue: filters },
+        { provide: "PG_POOL", useValue: pool },
+        { provide: "DATABASE_URL", useValue: databaseUrl },
+        { provide: DatabaseBrowser, useValue: new DatabaseBrowser(pool) },
+        { provide: LogFile, useValue: logs },
+      ],
+    };
+  }
+}

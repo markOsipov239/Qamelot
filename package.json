@@ -1,0 +1,16 @@
+{
+  "name": "qamelot",
+  "private": true,
+  "packageManager": "pnpm@10.26.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
+  "scripts": {
+    "build": "pnpm --filter @qamelot/contracts build && pnpm --filter @qamelot/api build && pnpm --filter @qamelot/ui build && pnpm --filter @qamelot/worker build",
+    "dev": "pnpm --filter @qamelot/contracts build && pnpm --parallel --filter @qamelot/api --filter @qamelot/ui --filter @qamelot/worker dev",
+    "test": "pnpm --filter @qamelot/contracts build && pnpm --filter @qamelot/api build && pnpm --filter @qamelot/contracts test && pnpm --filter @qamelot/api test"
+  }
+}
