@@ -2,6 +2,7 @@
 .context
 .cursor
 node_modules
+**/node_modules
 .pnpm-store
 dist
 .env

@@ -14,10 +14,17 @@ test("сохранённый фильтр логов собирает путь �
   const id = "11111111-1111-4111-8111-111111111111";
   assert.equal(isSearchFilterId(id), true);
   assert.equal(searchFilterPath("logs", id), `/admin/logs?filter=${id}`);
-  assert.equal(
-    searchFilterWriteSchema.parse({ scope: "logs", payload: { q: "disk", levels: ["error"] } }).payload.limit,
-    500,
-  );
+  assert.equal(searchFilterPath("qarantine", id, 1), `/projects/1/qarantine?filter=${id}`);
+  const logsWrite = searchFilterWriteSchema.parse({
+    scope: "logs",
+    name: "Disk errors",
+    payload: { q: "disk", levels: ["error"] },
+  });
+  assert.equal(logsWrite.scope, "logs");
+  if (logsWrite.scope === "logs") {
+    assert.equal(logsWrite.payload.limit, 500);
+  }
+  assert.equal(searchFilterWriteSchema.safeParse({ scope: "logs", payload: { q: "disk" } }).success, false);
   assert.equal(logsFilterPayloadSchema.parse({ limit: 999 }).limit, 999);
   assert.equal(logsFilterPayloadSchema.safeParse({ limit: 1000 }).success, false);
   assert.equal(searchFilterTtlMs, 24 * 60 * 60 * 1000);

@@ -15,9 +15,12 @@ const session: OpenSession = {
   userId: "user-1",
   rules: "",
   user: {
+    id: "11111111-1111-4111-8111-111111111111",
     username: "admin",
+    displayName: "Admin",
+    avatar: "",
     effectiveRole: { scope: "global", roleKey: "superadmin" },
-    access: { superadmin: true, globalAdmin: true, projectIds: [], memberProjectIds: [] },
+    access: { superadmin: true, globalAdmin: true, projectIds: [], workerProjectIds: [], memberProjectIds: [] },
   },
 };
 
@@ -189,15 +192,16 @@ test("выдуманный id фильтра заставляет модель �
   const saved = {
     id: "f17d3d3a-7f89-4320-86e6-8c03467b508d",
     path: "/admin/logs?filter=f17d3d3a-7f89-4320-86e6-8c03467b508d",
+    name: "Warn logs",
   };
   const turns: ModelTurn[] = [
     { type: "message", content: "Open [Logs](/admin/logs?filter=filter_id_123)" },
     {
       type: "tools",
       content: "",
-      calls: [{ id: "call_1", name: "save_search_filter", arguments: '{"payload":{"levels":["warn"]}}' }],
+      calls: [{ id: "call_1", name: "save_search_filter", arguments: '{"name":"Warn logs","payload":{"levels":["warn"]}}' }],
     },
-    { type: "message", content: `Open [Logs](${saved.path})` },
+    { type: "message", content: `Open [Warn logs](${saved.path})` },
   ];
   const chat: ChatCompletion = {
     complete: async () => {
@@ -227,7 +231,7 @@ test("выдуманный id фильтра заставляет модель �
     api,
   );
   const reply = await service.reply(replyInput([{ role: "user", content: "find warnings" }]));
-  assert.deepEqual(reply, { message: { role: "assistant", content: `Open [Logs](${saved.path})` } });
+  assert.deepEqual(reply, { message: { role: "assistant", content: `Open [Warn logs](${saved.path})` } });
 });
 
 test("сбой клиента становится недоступностью модели", async () => {

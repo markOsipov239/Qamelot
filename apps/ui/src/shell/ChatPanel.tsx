@@ -1,29 +1,50 @@
 import { Alert, Box, Button, IconButton, TextField, Tooltip, Typography } from "@mui/material";
-import { Crown, MessageSquare, PanelRight, PanelRightClose, Square } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AppWindow, Crown, MessageSquare, PanelRight, PanelRightClose, Square } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { ChatMarkdown } from "./ChatMarkdown";
 import {
   chatWidthAfterDrag,
+  chatWindowAfterMove,
+  chatWindowAfterResize,
   clampChatWidth,
+  clampChatWindow,
   composerHeightAfterDrag,
   clampComposerHeight,
+  defaultChatWindow,
+  readChatWindow,
   readComposerHeight,
   shellMetrics,
   storageKeys,
+  type ChatArea,
   type ChatMode,
+  type ChatWindowEdge,
+  type ChatWindowRect,
 } from "./layout";
 import type { useChat } from "./useChat";
 
 const modes: { mode: ChatMode; label: string; icon: ReactNode }[] = [
   { mode: "docked", label: "Dock", icon: <PanelRight size={16} aria-hidden /> },
   { mode: "overlay", label: "Overlay", icon: <Square size={16} aria-hidden /> },
+  { mode: "window", label: "Window", icon: <AppWindow size={16} aria-hidden /> },
   { mode: "hidden", label: "Hide", icon: <PanelRightClose size={16} aria-hidden /> },
+];
+
+const windowEdges: { edge: ChatWindowEdge; cursor: string; sx: Record<string, number | string> }[] = [
+  { edge: "n", cursor: "ns-resize", sx: { top: -4, left: 8, right: 8, height: 8 } },
+  { edge: "s", cursor: "ns-resize", sx: { bottom: -4, left: 8, right: 8, height: 8 } },
+  { edge: "e", cursor: "ew-resize", sx: { right: -4, top: 8, bottom: 8, width: 8 } },
+  { edge: "w", cursor: "ew-resize", sx: { left: -4, top: 8, bottom: 8, width: 8 } },
+  { edge: "ne", cursor: "nesw-resize", sx: { top: -4, right: -4, width: 12, height: 12 } },
+  { edge: "nw", cursor: "nwse-resize", sx: { top: -4, left: -4, width: 12, height: 12 } },
+  { edge: "se", cursor: "nwse-resize", sx: { bottom: -4, right: -4, width: 12, height: 12 } },
+  { edge: "sw", cursor: "nesw-resize", sx: { bottom: -4, left: -4, width: 12, height: 12 } },
 ];
 
 export function ChatPanel({
   mode,
   overlay,
+  floating,
   width,
   chat,
   crown,
@@ -34,6 +55,7 @@ export function ChatPanel({
 }: {
   mode: ChatMode;
   overlay: boolean;
+  floating: boolean;
   width: number;
   chat: ReturnType<typeof useChat>;
   crown: boolean;
@@ -42,8 +64,12 @@ export function ChatPanel({
   onCrown: (crown: boolean) => void;
   onNavigate: (href: string) => void;
 }) {
+  const panel = useRef<HTMLDivElement>(null);
   const [composerHeight, setComposerHeight] = useState(() =>
     readComposerHeight(localStorage, storageKeys.composerHeight),
+  );
+  const [windowRect, setWindowRect] = useState<ChatWindowRect | null>(() =>
+    readChatWindow(localStorage, storageKeys.chatWindow),
   );
 
   function changeComposerHeight(height: number) {
@@ -51,19 +77,56 @@ export function ChatPanel({
     setComposerHeight(height);
   }
 
+  function changeWindowRect(next: ChatWindowRect) {
+    localStorage.setItem(storageKeys.chatWindow, JSON.stringify(next));
+    setWindowRect(next);
+  }
+
+  function area(): ChatArea {
+    const parent = panel.current?.parentElement;
+    return {
+      width: parent?.clientWidth ?? window.innerWidth,
+      height: parent?.clientHeight ?? window.innerHeight,
+    };
+  }
+
+  useEffect(() => {
+    if (!floating) {
+      return;
+    }
+    const place = () => {
+      const bounds = area();
+      setWindowRect((current) => {
+        const next = clampChatWindow(current ?? defaultChatWindow(bounds), bounds);
+        localStorage.setItem(storageKeys.chatWindow, JSON.stringify(next));
+        return next;
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [floating]);
+
+  const floatingRect = floating ? (windowRect ?? defaultChatWindow(area())) : null;
+
   return (
     <Box
+      ref={panel}
       component="aside"
       aria-label="Merlin chat"
       sx={{
-        position: overlay ? "absolute" : "relative",
-        width,
+        position: overlay || floating ? "absolute" : "relative",
+        width: floatingRect?.width ?? width,
+        height: floatingRect?.height,
         flexShrink: 0,
         display: "flex",
         flexDirection: "column",
-        borderLeft: 1,
+        borderLeft: floating ? 0 : 1,
+        border: floating ? 1 : undefined,
         borderColor: "divider",
+        borderRadius: floating ? 1 : 0,
         bgcolor: "background.paper",
+        overflow: floating ? "visible" : undefined,
         ...(overlay
           ? {
               top: 0,
@@ -73,10 +136,42 @@ export function ChatPanel({
               boxShadow: 4,
             }
           : {}),
+        ...(floatingRect
+          ? {
+              left: floatingRect.x,
+              top: floatingRect.y,
+              zIndex: 3,
+              boxShadow: 6,
+            }
+          : {}),
       }}
     >
-      <ChatResize width={width} onWidth={onWidth} />
-      <Box sx={{ display: "flex", alignItems: "center", px: 1.5, py: 1, gap: 0.5 }}>
+      {floating ? null : <ChatResize width={width} onWidth={onWidth} />}
+      {floatingRect ? (
+        <ChatWindowResize
+          rect={floatingRect}
+          area={area}
+          onRect={changeWindowRect}
+        />
+      ) : null}
+      <Box
+        onPointerDown={(event) => {
+          if (!floatingRect || (event.target instanceof Element && event.target.closest("button"))) {
+            return;
+          }
+          event.preventDefault();
+          startWindowDrag(event, floatingRect, area, changeWindowRect);
+        }}
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          px: 1.5,
+          py: 1,
+          gap: 0.5,
+          cursor: floating ? "grab" : "default",
+          touchAction: floating ? "none" : undefined,
+        }}
+      >
         <Typography sx={{ fontWeight: 700 }}>Merlin</Typography>
         <Tooltip title={crown ? "Historical mode on" : "Historical mode off"}>
           <IconButton
@@ -237,6 +332,96 @@ function ChatTranscript({
       {pending ? <Typography color="text.secondary">…</Typography> : null}
       <Box ref={end} />
     </Box>
+  );
+}
+
+function startWindowDrag(
+  event: ReactPointerEvent<HTMLElement>,
+  start: ChatWindowRect,
+  area: () => ChatArea,
+  onRect: (rect: ChatWindowRect) => void,
+) {
+  const originX = event.clientX;
+  const originY = event.clientY;
+  document.body.style.cursor = "grabbing";
+  document.body.style.userSelect = "none";
+
+  function move(moveEvent: PointerEvent) {
+    onRect(chatWindowAfterMove(start, moveEvent.clientX - originX, moveEvent.clientY - originY, area()));
+  }
+
+  function stop() {
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+  }
+
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
+}
+
+function ChatWindowResize({
+  rect,
+  area,
+  onRect,
+}: {
+  rect: ChatWindowRect;
+  area: () => ChatArea;
+  onRect: (rect: ChatWindowRect) => void;
+}) {
+  return (
+    <>
+      {windowEdges.map((item) => (
+        <Box
+          key={item.edge}
+          role="separator"
+          aria-label={`Resize chat window ${item.edge}`}
+          onPointerDown={(event) => {
+            const start = rect;
+            const originX = event.clientX;
+            const originY = event.clientY;
+            document.body.style.cursor = item.cursor;
+            document.body.style.userSelect = "none";
+
+            function move(moveEvent: PointerEvent) {
+              onRect(
+                chatWindowAfterResize(
+                  start,
+                  item.edge,
+                  moveEvent.clientX - originX,
+                  moveEvent.clientY - originY,
+                  area(),
+                ),
+              );
+            }
+
+            function stop() {
+              document.body.style.cursor = "";
+              document.body.style.userSelect = "";
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", stop);
+              window.removeEventListener("pointercancel", stop);
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", stop);
+            window.addEventListener("pointercancel", stop);
+          }}
+          sx={{
+            position: "absolute",
+            cursor: item.cursor,
+            touchAction: "none",
+            zIndex: 2,
+            ...item.sx,
+          }}
+        />
+      ))}
+    </>
   );
 }
 

@@ -52,7 +52,7 @@ export function LogsPage({
     setApplied({ query: value, levels, limit, at: Date.now() });
   }
 
-  function applySaved(payload: unknown, filterId: string) {
+  function applySaved(payload: unknown, _filterId: string, name: string) {
     const parsed = logsFilterPayloadSchema.safeParse(payload);
     if (!parsed.success) {
       setFilterError("Could not load filter");
@@ -61,7 +61,7 @@ export function LogsPage({
     const next = normalizeLogsFilterPayload(parsed.data);
     setFilterError(null);
     setSaved(next);
-    setQuery(filterId);
+    setQuery(name || next.q);
     setLevels(next.levels);
     setLimit(next.limit);
     setApplied({ query: next.q, levels: next.levels, limit: next.limit, at: Date.now() });

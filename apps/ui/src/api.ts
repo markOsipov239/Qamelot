@@ -6,7 +6,11 @@ import {
   databaseStatusSchema,
   databaseTablesSchema,
   directorySchema,
+  directoryUserSchema,
   groupListSchema,
+  groupSchema,
+  userProfileSchema,
+  userRolesSchema,
   logPageSchema,
   searchFilterSchema,
   projectListSchema,
@@ -22,11 +26,38 @@ import {
   type DatabaseTable,
   type DirectoryUser,
   type GroupRecord,
+  type GroupUpdate,
+  type UserProfile,
+  type UserRoles,
+  type UserRolesWrite,
+  type UserWrite,
   type LogLevel,
   type LogLine,
   type SearchFilter,
   type Project,
   type ProjectWrite,
+  integrationCheckSchema,
+  integrationListSchema,
+  integrationSchema,
+  projectIntegrationListSchema,
+  projectIntegrationSchema,
+  type IntegrationCheck,
+  type IntegrationCheckWrite,
+  type IntegrationRecord,
+  type IntegrationWrite,
+  type ProjectIntegrationRecord,
+  blockedTaskBulkResultSchema,
+  blockedTaskSummarySchema,
+  blockedTestHistorySchema,
+  blockedTestListSchema,
+  blockedTestSchema,
+  taskStatusListSchema,
+  type BlockedTaskBulkResult,
+  type BlockedTaskSummary,
+  type BlockedTest,
+  type BlockedTestHistoryItem,
+  type BlockedTestWrite,
+  type TaskStatus,
 } from "@qamelot/contracts";
 
 async function readError(response: Response, fallback: string): Promise<string> {
@@ -169,37 +200,88 @@ export async function fetchUsers(): Promise<DirectoryUser[]> {
   return directorySchema.parse(await response.json()).users;
 }
 
-export async function createUser(username: string, password: string): Promise<void> {
+export async function createUser(input: {
+  username: string;
+  password: string;
+  displayName?: string;
+  avatar?: string;
+}): Promise<DirectoryUser> {
   const response = await fetch("/api/v1/users", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(input),
   });
   if (!response.ok) {
     throw new Error(await readError(response, "Could not create user"));
   }
+  return directoryUserSchema.parse(await response.json());
 }
 
-export async function setGlobalAdmin(id: string, globalAdmin: boolean): Promise<void> {
-  const response = await fetch(`/api/v1/users/${id}/admin`, {
+export async function fetchUser(id: string): Promise<UserProfile> {
+  const response = await fetch(`/api/v1/users/${id}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load user"));
+  }
+  return userProfileSchema.parse(await response.json());
+}
+
+export async function saveUser(id: string, input: UserWrite): Promise<UserProfile> {
+  const response = await fetch(`/api/v1/users/${id}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ globalAdmin }),
+    body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error(await readError(response, "Could not update admin"));
+    throw new Error(await readError(response, "Could not save user"));
+  }
+  return userProfileSchema.parse(await response.json());
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  const response = await fetch(`/api/v1/users/${id}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not delete user"));
   }
 }
 
-export async function setProjectAdmin(userId: string, projectId: number, enabled: boolean): Promise<void> {
-  const response = await fetch(`/api/v1/users/${userId}/projects/${projectId}`, {
+export async function fetchUserRoles(id: string): Promise<UserRoles> {
+  const response = await fetch(`/api/v1/users/${id}/roles`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load roles"));
+  }
+  return userRolesSchema.parse(await response.json());
+}
+
+export async function saveUserRoles(id: string, input: UserRolesWrite): Promise<UserRoles> {
+  const response = await fetch(`/api/v1/users/${id}/roles`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ globalAdmin: enabled }),
+    body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error(await readError(response, "Could not update project admin"));
+    throw new Error(await readError(response, "Could not save roles"));
   }
+  return userRolesSchema.parse(await response.json());
+}
+
+export async function saveMe(input: UserWrite): Promise<CurrentUser> {
+  const response = await fetch("/api/v1/auth/me", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save profile"));
+  }
+  return currentUserSchema.parse(await response.json());
+}
+
+export async function fetchMyRoles(): Promise<UserRoles> {
+  const response = await fetch("/api/v1/auth/me/roles");
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load roles"));
+  }
+  return userRolesSchema.parse(await response.json());
 }
 
 export async function fetchGroups(): Promise<GroupRecord[]> {
@@ -210,7 +292,15 @@ export async function fetchGroups(): Promise<GroupRecord[]> {
   return groupListSchema.parse(await response.json()).groups;
 }
 
-export async function createGroup(name: string): Promise<void> {
+export async function fetchGroup(id: string): Promise<GroupRecord> {
+  const response = await fetch(`/api/v1/groups/${id}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load group"));
+  }
+  return groupSchema.parse(await response.json());
+}
+
+export async function createGroup(name: string): Promise<GroupRecord> {
   const response = await fetch("/api/v1/groups", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -219,31 +309,25 @@ export async function createGroup(name: string): Promise<void> {
   if (!response.ok) {
     throw new Error(await readError(response, "Could not create group"));
   }
+  return groupSchema.parse(await response.json());
 }
 
-export async function addGroupMember(groupId: string, userId: string): Promise<void> {
-  const response = await fetch(`/api/v1/groups/${groupId}/members`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ userId }),
-  });
-  if (!response.ok) {
-    throw new Error(await readError(response, "Could not add member"));
-  }
-}
-
-export async function setGroupGrants(
-  groupId: string,
-  globalAdmin: boolean,
-  projectIds: number[],
-): Promise<void> {
-  const response = await fetch(`/api/v1/groups/${groupId}/grants`, {
+export async function saveGroup(id: string, input: GroupUpdate): Promise<GroupRecord> {
+  const response = await fetch(`/api/v1/groups/${id}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ globalAdmin, projectIds }),
+    body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error(await readError(response, "Could not update group"));
+    throw new Error(await readError(response, "Could not save group"));
+  }
+  return groupSchema.parse(await response.json());
+}
+
+export async function deleteGroup(id: string): Promise<void> {
+  const response = await fetch(`/api/v1/groups/${id}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not delete group"));
   }
 }
 
@@ -287,10 +371,223 @@ export async function fetchLogs(query: string, limit: number, levels: LogLevel[]
   return logPageSchema.parse(await response.json()).lines;
 }
 
+export async function fetchIntegrations(): Promise<IntegrationRecord[]> {
+  const response = await fetch("/api/v1/integrations");
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load integrations"));
+  }
+  return integrationListSchema.parse(await response.json()).integrations;
+}
+
+export async function fetchIntegration(id: string): Promise<IntegrationRecord> {
+  const response = await fetch(`/api/v1/integrations/${id}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load integration"));
+  }
+  return integrationSchema.parse(await response.json());
+}
+
+export async function saveIntegration(input: IntegrationWrite & { id?: string }): Promise<IntegrationRecord> {
+  const response = await fetch(input.id ? `/api/v1/integrations/${input.id}` : "/api/v1/integrations", {
+    method: input.id ? "PUT" : "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: input.name,
+      system: input.system,
+      config: input.config,
+      secrets: input.secrets,
+      templates: input.templates,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save integration"));
+  }
+  return integrationSchema.parse(await response.json());
+}
+
+export async function deleteIntegration(id: string): Promise<void> {
+  const response = await fetch(`/api/v1/integrations/${id}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not delete integration"));
+  }
+}
+
+export async function checkIntegration(input: IntegrationCheckWrite & { id?: string }): Promise<IntegrationCheck> {
+  const response = await fetch(input.id ? `/api/v1/integrations/${input.id}/check` : "/api/v1/integrations/check", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      system: input.system,
+      config: input.config,
+      secrets: input.secrets,
+      project: input.project,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not check connection"));
+  }
+  return integrationCheckSchema.parse(await response.json());
+}
+
+export async function fetchProjectIntegrations(projectId: number): Promise<ProjectIntegrationRecord[]> {
+  const response = await fetch(`/api/v1/projects/${projectId}/integrations`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load project integrations"));
+  }
+  return projectIntegrationListSchema.parse(await response.json()).integrations;
+}
+
+export async function saveProjectIntegration(
+  projectId: number,
+  integrationId: string,
+  config: Record<string, string>,
+): Promise<ProjectIntegrationRecord> {
+  const response = await fetch(`/api/v1/projects/${projectId}/integrations/${integrationId}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ config }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save project integration"));
+  }
+  return projectIntegrationSchema.parse(await response.json());
+}
+
+export async function deleteProjectIntegration(projectId: number, integrationId: string): Promise<void> {
+  const response = await fetch(`/api/v1/projects/${projectId}/integrations/${integrationId}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not remove project integration"));
+  }
+}
+
+export async function checkProjectIntegration(
+  projectId: number,
+  integrationId: string,
+  config: Record<string, string>,
+): Promise<IntegrationCheck> {
+  const response = await fetch(`/api/v1/projects/${projectId}/integrations/${integrationId}/check`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ config }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not check connection"));
+  }
+  return integrationCheckSchema.parse(await response.json());
+}
+
 export async function fetchSearchFilter(id: string): Promise<SearchFilter> {
   const response = await fetch(`/api/v1/search-filters/${id}`);
   if (!response.ok) {
     throw new Error(await readError(response, "Could not load filter"));
   }
   return searchFilterSchema.parse(await response.json());
+}
+
+export async function fetchBlockedTests(
+  projectId: number,
+  query: { q?: string; task?: string } = {},
+): Promise<BlockedTest[]> {
+  const params = new URLSearchParams();
+  if (query.q?.trim()) {
+    params.set("q", query.q.trim());
+  }
+  if (query.task?.trim()) {
+    params.set("task", query.task.trim());
+  }
+  const suffix = params.toString() ? `?${params}` : "";
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests${suffix}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load blocked tests"));
+  }
+  return blockedTestListSchema.parse(await response.json()).tests;
+}
+
+export async function fetchBlockedTaskSummary(projectId: number, task: string): Promise<BlockedTaskSummary> {
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/blocked-tests/task-summary?task=${encodeURIComponent(task)}`,
+  );
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the task summary"));
+  }
+  return blockedTaskSummarySchema.parse(await response.json());
+}
+
+export async function setBlockedTaskTrial(
+  projectId: number,
+  task: string,
+  allowTrialRuns: boolean,
+): Promise<BlockedTaskSummary> {
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests/task-trial`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ task, allowTrialRuns }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not update trial runs"));
+  }
+  return blockedTaskSummarySchema.parse(await response.json());
+}
+
+export async function unblockBlockedTask(projectId: number, task: string): Promise<BlockedTaskBulkResult> {
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/blocked-tests/by-task?task=${encodeURIComponent(task)}`,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not unblock the tests"));
+  }
+  return blockedTaskBulkResultSchema.parse(await response.json());
+}
+
+export async function fetchBlockedTestHistory(projectId: number): Promise<BlockedTestHistoryItem[]> {
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests/history`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load block history"));
+  }
+  return blockedTestHistorySchema.parse(await response.json()).events;
+}
+
+export async function fetchTaskStatuses(projectId: number, tasks: string[]): Promise<TaskStatus[]> {
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests/task-statuses`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tasks }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load task statuses"));
+  }
+  return taskStatusListSchema.parse(await response.json()).statuses;
+}
+
+export async function blockTest(projectId: number, input: BlockedTestWrite): Promise<BlockedTest> {
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not block the test"));
+  }
+  return blockedTestSchema.parse(await response.json());
+}
+
+export async function editBlockedTest(projectId: number, testId: string, input: BlockedTestWrite): Promise<BlockedTest> {
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests/${testId}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save the blocked test"));
+  }
+  return blockedTestSchema.parse(await response.json());
+}
+
+export async function unblockTest(projectId: number, testId: string): Promise<BlockedTest> {
+  const response = await fetch(`/api/v1/projects/${projectId}/blocked-tests/${testId}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not unblock the test"));
+  }
+  return blockedTestSchema.parse(await response.json());
 }

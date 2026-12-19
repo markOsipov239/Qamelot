@@ -10,6 +10,7 @@ export function RulesField({
   value,
   pending,
   error,
+  hideSubmit = false,
   onChange,
   onSubmit,
 }: {
@@ -18,6 +19,7 @@ export function RulesField({
   value: string;
   pending: boolean;
   error: string | null;
+  hideSubmit?: boolean;
   onChange: (value: string) => void;
   onSubmit: () => void;
 }) {
@@ -44,9 +46,11 @@ export function RulesField({
         sx={rulesTextareaSx}
       />
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <Button type="submit" variant="contained" disabled={pending} sx={{ alignSelf: "flex-start" }}>
-        Save
-      </Button>
+      {hideSubmit ? null : (
+        <Button type="submit" variant="contained" disabled={pending} sx={{ alignSelf: "flex-start" }}>
+          Save
+        </Button>
+      )}
     </Stack>
   );
 }

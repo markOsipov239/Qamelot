@@ -26,10 +26,10 @@ test("правила идут в порядке код, глобальные, п
   assert.equal(text.includes("Use the Qamelot API tools to read and change service data."), true);
   assert.equal(text.includes("call the matching API tool and answer from its result."), true);
   assert.equal(text.includes("After a tool returns, answer only from that result."), true);
-  assert.equal(text.includes("save a search filter and answer with the filter id"), true);
+  assert.equal(text.includes("save a search filter with a short human-readable name"), true);
   assert.equal(text.includes("Do not write level:warn or similar in q."), true);
   assert.equal(text.includes("You may format the answer with Markdown, fenced JSON, and links."), true);
-  assert.equal(text.includes("Do not use the full path as the link text."), true);
+  assert.equal(text.includes("human-readable filter name as the label"), true);
   assert.equal(text.includes("Never invent a filter id such as filter_id_123."), true);
   assert.equal(text.includes("Do not change service data."), false);
   assert.ok(globalAt < projectAt && projectAt < userAt && userAt < viewAt);

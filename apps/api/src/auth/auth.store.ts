@@ -9,6 +9,8 @@ export type LocalUser = {
 export type StoredSession = {
   userId: string;
   username: string;
+  displayName: string;
+  avatar: string;
   rules: string;
   assignments: RoleAssignment[];
   memberProjectIds: number[];

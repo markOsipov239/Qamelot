@@ -4,17 +4,23 @@ import { Castle, LogOut, User } from "lucide-react";
 import { useState } from "react";
 
 import { logout } from "../api";
+import { ProjectAvatar } from "../projects/ProjectAvatar";
 import type { AppUser } from "../user/user";
+import { Breadcrumbs } from "./Breadcrumbs";
 import { shellMetrics } from "./layout";
 
 export function TopBar({
   user,
+  path,
   onHome,
   onProfile,
+  onNavigate,
 }: {
   user: AppUser;
+  path: string;
   onHome: () => void;
   onProfile: () => void;
+  onNavigate: (href: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -50,14 +56,16 @@ export function TopBar({
           Qamelot
         </Typography>
       </Button>
+      <Breadcrumbs path={path} onNavigate={onNavigate} />
       <Box sx={{ flex: 1 }} />
       <Button
         color="inherit"
         aria-haspopup="menu"
         aria-expanded={anchor ? "true" : undefined}
         onClick={(event) => setAnchor(event.currentTarget)}
-        sx={{ textTransform: "none", fontSize: shellMetrics.topFont }}
+        sx={{ textTransform: "none", fontSize: shellMetrics.topFont, gap: 1 }}
       >
+        <ProjectAvatar name={user.displayName} avatar={user.avatar} size={28} />
         {user.displayName}
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>

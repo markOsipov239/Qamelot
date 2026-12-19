@@ -26,6 +26,16 @@ test("text inputs share one padding", () => {
   assert.ok(textInputPadding.block < 16);
 });
 
+test("combobox inputs use the same padding as text fields", () => {
+  const autocomplete = createAppTheme().components?.MuiAutocomplete?.styleOverrides as {
+    root: { "& .MuiOutlinedInput-root .MuiAutocomplete-input": { padding: string } };
+  };
+  assert.equal(
+    autocomplete.root["& .MuiOutlinedInput-root .MuiAutocomplete-input"].padding,
+    `${textInputPadding.block}px ${textInputPadding.inline}px`,
+  );
+});
+
 test("content surfaces stay compact and headings keep a little more room", () => {
   assert.equal(surfacePadding, 16);
   assert.ok(surfacePadding < 32);

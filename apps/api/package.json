@@ -6,7 +6,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
-    "test": "node --test dist/config.test.js dist/auth/password.test.js dist/auth/cookies.test.js dist/auth/auth.service.test.js dist/auth/superadmin.test.js dist/agent/agent.service.test.js dist/agent/chat-client.test.js dist/agent/instructions.test.js dist/agent/saved-filter-reply.test.js dist/agent/service-api.test.js dist/db/unavailable.test.js dist/ops/database-url.test.js dist/ops/database-sql.test.js dist/ops/database-browser.test.js dist/logs/log-file.test.js dist/logs/http-log.test.js dist/logs/request-trace.test.js dist/directory/visible-users.test.js"
+    "test": "node --test dist/config.test.js dist/auth/password.test.js dist/auth/cookies.test.js dist/auth/auth.service.test.js dist/auth/superadmin.test.js dist/agent/agent.service.test.js dist/agent/chat-client.test.js dist/agent/instructions.test.js dist/agent/saved-filter-reply.test.js dist/agent/service-api.test.js dist/db/unavailable.test.js dist/ops/database-url.test.js dist/ops/database-sql.test.js dist/ops/database-browser.test.js dist/logs/log-file.test.js dist/logs/http-log.test.js dist/logs/request-trace.test.js dist/directory/visible-users.test.js dist/integrations/check.test.js dist/blocked-tests/task-status.test.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.9",

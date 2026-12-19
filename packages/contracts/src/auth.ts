@@ -30,11 +30,15 @@ export const accessSchema = z.object({
   superadmin: z.boolean(),
   globalAdmin: z.boolean(),
   projectIds: z.array(z.number().int().positive()),
+  workerProjectIds: z.array(z.number().int().positive()),
   memberProjectIds: z.array(z.number().int().positive()),
 });
 
 export const currentUserSchema = z.object({
+  id: z.string().uuid(),
   username: z.string(),
+  displayName: z.string(),
+  avatar: z.string(),
   effectiveRole: effectiveRoleSchema.nullable(),
   access: accessSchema,
 });

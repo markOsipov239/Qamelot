@@ -192,6 +192,83 @@ const migrations = [
       `CREATE INDEX IF NOT EXISTS search_filters_expires_at ON search_filters (expires_at)`,
     ],
   },
+  {
+    id: "007_profiles",
+    statements: [
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT ''`,
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar text NOT NULL DEFAULT ''`,
+      `UPDATE users SET display_name = username WHERE display_name = ''`,
+      `UPDATE users SET display_name = 'Admin'
+       WHERE id IN (SELECT user_id FROM role_assignments WHERE scope = 'global' AND role_key = 'superadmin')`,
+      `ALTER TABLE group_grants ADD COLUMN IF NOT EXISTS role_key text`,
+      `UPDATE group_grants SET role_key = 'admin' WHERE project_id IS NOT NULL AND (role_key IS NULL OR role_key = '')`,
+      `UPDATE role_assignments SET role_key = 'admin' WHERE scope = 'project' AND role_key = 'project-admin'`,
+    ],
+  },
+  {
+    id: "008_integrations",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS integrations (
+        id uuid PRIMARY KEY,
+        name text NOT NULL UNIQUE,
+        system text NOT NULL,
+        category text NOT NULL,
+        config jsonb NOT NULL,
+        secrets jsonb NOT NULL,
+        templates jsonb NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS project_integrations (
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        integration_id uuid NOT NULL REFERENCES integrations (id) ON DELETE CASCADE,
+        config jsonb NOT NULL,
+        PRIMARY KEY (project_id, integration_id)
+      )`,
+    ],
+  },
+  {
+    id: "009_blocked_tests",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS blocked_tests (
+        id uuid PRIMARY KEY,
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        full_name text NOT NULL,
+        short_name text NOT NULL,
+        testcase_id text NOT NULL DEFAULT '',
+        tms_task text NOT NULL DEFAULT '',
+        comment text NOT NULL DEFAULT '',
+        branch_filter text NOT NULL DEFAULT '',
+        team text NOT NULL DEFAULT '',
+        allow_trial_runs boolean NOT NULL DEFAULT false,
+        block_date timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS blocked_tests_project_full_name
+        ON blocked_tests (project_id, full_name)`,
+      `CREATE TABLE IF NOT EXISTS blocked_test_events (
+        id uuid PRIMARY KEY,
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        event text NOT NULL CHECK (event IN ('block', 'edit', 'unblock')),
+        occurred_at timestamptz NOT NULL DEFAULT now(),
+        blocked_test jsonb NOT NULL
+      )`,
+    ],
+  },
+  {
+    id: "010_blocked_test_authors",
+    statements: [
+      `ALTER TABLE blocked_tests ADD COLUMN IF NOT EXISTS comment_author_id text NOT NULL DEFAULT ''`,
+      `ALTER TABLE blocked_tests ADD COLUMN IF NOT EXISTS comment_author_name text NOT NULL DEFAULT ''`,
+      `ALTER TABLE blocked_test_events ADD COLUMN IF NOT EXISTS author_id text NOT NULL DEFAULT ''`,
+      `ALTER TABLE blocked_test_events ADD COLUMN IF NOT EXISTS author_name text NOT NULL DEFAULT ''`,
+    ],
+  },
+  {
+    id: "011_search_filter_names",
+    statements: [
+      `DELETE FROM search_filters`,
+      `ALTER TABLE search_filters ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT ''`,
+      `ALTER TABLE search_filters ADD COLUMN IF NOT EXISTS author_name text NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

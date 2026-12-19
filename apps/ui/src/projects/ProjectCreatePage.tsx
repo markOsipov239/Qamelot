@@ -1,4 +1,4 @@
-import { Stack, Typography } from "@mui/material";
+import { Button, Stack, Typography } from "@mui/material";
 import type { ProjectWrite } from "@qamelot/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -38,10 +38,16 @@ export function ProjectCreatePage({
         value={draft}
         pending={save.isPending}
         error={save.error instanceof Error ? save.error.message : null}
-        submitLabel="Save"
         onChange={setDraft}
-        onSubmit={() => save.mutate()}
       />
+      <Button
+        variant="contained"
+        disabled={save.isPending || draft.name.trim().length === 0}
+        onClick={() => save.mutate()}
+        sx={{ alignSelf: "flex-start" }}
+      >
+        Save
+      </Button>
     </Stack>
   );
 }

@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import {
   logsFilterPayloadSchema,
   normalizeLogsFilterPayload,
+  qarantineFilterPayloadSchema,
   searchFilterPath,
   searchFilterTtlMs,
   type SearchFilter,
-  type SearchFilterScope,
   type SearchFilterWrite,
 } from "@qamelot/contracts";
 import { eq, lt } from "drizzle-orm";
@@ -14,25 +14,44 @@ import { eq, lt } from "drizzle-orm";
 import type { AppDatabase } from "../db/database.js";
 import { searchFilters } from "../db/schema.js";
 
+export type SearchFilterAuthor = {
+  id: string;
+  name: string;
+};
+
 export class SearchFilterStore {
   constructor(
     private readonly db: AppDatabase,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async create(userId: string, input: SearchFilterWrite): Promise<SearchFilter> {
+  async create(author: SearchFilterAuthor, input: SearchFilterWrite): Promise<SearchFilter> {
     await this.db.delete(searchFilters).where(lt(searchFilters.expiresAt, this.now()));
     const id = randomUUID();
     const expiresAt = new Date(this.now().getTime() + searchFilterTtlMs);
-    const payload = normalizeLogsFilterPayload(input.payload);
+    const payload = input.scope === "logs" ? normalizeLogsFilterPayload(input.payload) : input.payload;
     await this.db.insert(searchFilters).values({
       id,
       scope: input.scope,
+      name: input.name,
       payload,
-      createdBy: userId,
+      createdBy: author.id,
+      authorName: author.name,
       expiresAt,
     });
-    return this.toRecord(id, input.scope, payload, expiresAt);
+    const created = this.toRecord({
+      id,
+      scope: input.scope,
+      name: input.name,
+      payload,
+      createdBy: author.id,
+      authorName: author.name,
+      expiresAt,
+    });
+    if (!created) {
+      throw new Error("Could not save the filter");
+    }
+    return created;
   }
 
   async get(id: string): Promise<SearchFilter | null> {
@@ -42,25 +61,50 @@ export class SearchFilterStore {
     if (!row) {
       return null;
     }
-    const payload = logsFilterPayloadSchema.safeParse(row.payload);
-    if (!payload.success || row.scope !== "logs") {
-      return null;
-    }
-    return this.toRecord(row.id, "logs", normalizeLogsFilterPayload(payload.data), row.expiresAt);
+    return this.toRecord(row);
   }
 
-  private toRecord(
-    id: string,
-    scope: SearchFilterScope,
-    payload: SearchFilter["payload"],
-    expiresAt: Date,
-  ): SearchFilter {
-    return {
-      id,
-      scope,
-      payload,
-      expiresAt: expiresAt.toISOString(),
-      path: searchFilterPath(scope, id),
-    };
+  private toRecord(row: {
+    id: string;
+    scope: string;
+    name: string;
+    payload: unknown;
+    createdBy: string;
+    authorName: string;
+    expiresAt: Date;
+  }): SearchFilter | null {
+    if (row.scope === "logs") {
+      const payload = logsFilterPayloadSchema.safeParse(row.payload);
+      if (!payload.success) {
+        return null;
+      }
+      return {
+        id: row.id,
+        scope: "logs",
+        name: row.name,
+        authorId: row.createdBy,
+        authorName: row.authorName,
+        payload: normalizeLogsFilterPayload(payload.data),
+        expiresAt: row.expiresAt.toISOString(),
+        path: searchFilterPath("logs", row.id),
+      };
+    }
+    if (row.scope === "qarantine") {
+      const payload = qarantineFilterPayloadSchema.safeParse(row.payload);
+      if (!payload.success) {
+        return null;
+      }
+      return {
+        id: row.id,
+        scope: "qarantine",
+        name: row.name,
+        authorId: row.createdBy,
+        authorName: row.authorName,
+        payload: payload.data,
+        expiresAt: row.expiresAt.toISOString(),
+        path: searchFilterPath("qarantine", row.id, payload.data.projectId),
+      };
+    }
+    return null;
   }
 }

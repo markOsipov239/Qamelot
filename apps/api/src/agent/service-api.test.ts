@@ -13,9 +13,12 @@ const admin: OpenSession = {
   userId: "user-1",
   rules: "be brief",
   user: {
+    id: "11111111-1111-4111-8111-111111111111",
     username: "admin",
+    displayName: "Admin",
+    avatar: "",
     effectiveRole: { scope: "global", roleKey: "superadmin" },
-    access: { superadmin: true, globalAdmin: true, projectIds: [], memberProjectIds: [] },
+    access: { superadmin: true, globalAdmin: true, projectIds: [], workerProjectIds: [], memberProjectIds: [] },
   },
 };
 
@@ -23,9 +26,18 @@ const member: OpenSession = {
   userId: "user-2",
   rules: "",
   user: {
+    id: "22222222-2222-4222-8222-222222222222",
     username: "mira",
+    displayName: "Mira",
+    avatar: "",
     effectiveRole: null,
-    access: { superadmin: false, globalAdmin: false, projectIds: [], memberProjectIds: [1] },
+    access: {
+      superadmin: false,
+      globalAdmin: false,
+      projectIds: [],
+      workerProjectIds: [],
+      memberProjectIds: [1],
+    },
   },
 };
 
@@ -90,6 +102,9 @@ function apiWith(projects: Project[]) {
         return {
           id: "11111111-1111-4111-8111-111111111111",
           scope: "logs",
+          name: "Disk errors",
+          authorId: "admin",
+          authorName: "Arthur Pendragon",
           payload: { q: "disk", levels: ["error"], limit: 500 },
           expiresAt: "2026-12-20T00:00:00.000Z",
           path: "/admin/logs?filter=11111111-1111-4111-8111-111111111111",
@@ -146,13 +161,16 @@ test("поиск логов сохраняет фильтр и возвраща�
     admin,
     "token",
     "save_search_filter",
-    '{"payload":{"q":"disk","levels":["error"]}}',
+    '{"name":"Disk errors","payload":{"q":"disk","levels":["error"]}}',
   );
   assert.deepEqual(result, {
     status: 200,
     body: {
       id: "11111111-1111-4111-8111-111111111111",
       scope: "logs",
+      name: "Disk errors",
+      authorId: "admin",
+      authorName: "Arthur Pendragon",
       payload: { q: "disk", levels: ["error"], limit: 500 },
       expiresAt: "2026-12-20T00:00:00.000Z",
       path: "/admin/logs?filter=11111111-1111-4111-8111-111111111111",
@@ -162,7 +180,7 @@ test("поиск логов сохраняет фильтр и возвраща�
 
 test("участник не сохраняет фильтр логов", async () => {
   const { api } = apiWith([]);
-  assert.deepEqual(await api.call(member, "token", "save_search_filter", '{"payload":{"q":"disk"}}'), {
+  assert.deepEqual(await api.call(member, "token", "save_search_filter", '{"name":"Disk errors","payload":{"q":"disk"}}'), {
     status: 403,
     body: { message: "Global admin only" },
   });

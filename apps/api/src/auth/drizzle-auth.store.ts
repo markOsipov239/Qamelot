@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   adminRoleKey,
+  normalizeProjectRole,
   projectAdminRoleKey,
   superadminRoleKey,
   type RoleAssignment,
@@ -54,7 +55,12 @@ export class DrizzleAuthStore implements AuthStore, SuperadminStore {
   async createLocalSuperadmin(input: { username: string; passwordHash: string }): Promise<void> {
     const userId = randomUUID();
     await this.db.transaction(async (tx) => {
-      await tx.insert(users).values({ id: userId, username: input.username });
+      await tx.insert(users).values({
+        id: userId,
+        username: input.username,
+        displayName: "Admin",
+        avatar: "",
+      });
       await tx.insert(identities).values({
         id: randomUUID(),
         userId,
@@ -84,7 +90,13 @@ export class DrizzleAuthStore implements AuthStore, SuperadminStore {
 
   async findSession(tokenHash: string, now: Date): Promise<StoredSession | null> {
     const rows = await this.db
-      .select({ userId: users.id, username: users.username, rules: users.agentRules })
+      .select({
+        userId: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        avatar: users.avatar,
+        rules: users.agentRules,
+      })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
@@ -122,7 +134,7 @@ export class DrizzleAuthStore implements AuthStore, SuperadminStore {
         if (grant.projectId) {
           assignments.push({
             scope: "project",
-            roleKey: projectAdminRoleKey,
+            roleKey: normalizeProjectRole(grant.roleKey ?? projectAdminRoleKey) ?? projectAdminRoleKey,
             groupId: null,
             projectId: grant.projectId,
           });
@@ -136,6 +148,8 @@ export class DrizzleAuthStore implements AuthStore, SuperadminStore {
     return {
       userId: row.userId,
       username: row.username,
+      displayName: row.displayName,
+      avatar: row.avatar,
       rules: row.rules,
       assignments,
       memberProjectIds: membershipsInProjects.map((item) => item.projectId),

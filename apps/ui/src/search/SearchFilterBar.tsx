@@ -17,6 +17,8 @@ export function SearchFilterBar({
   onApplyText,
   onApplySaved,
   onError,
+  textHref,
+  fieldLabel = "Filter",
 }: {
   path: string;
   search: string;
@@ -25,9 +27,11 @@ export function SearchFilterBar({
   before?: ReactNode;
   extra?: ReactNode;
   applyLabel?: string;
+  fieldLabel?: string;
+  textHref?: (value: string) => string;
   onNavigate: (href: string) => void;
   onApplyText: (value: string) => void;
-  onApplySaved: (payload: unknown, filterId: string) => void;
+  onApplySaved: (payload: unknown, filterId: string, name: string, authorName: string) => void;
   onError?: (message: string | null) => void;
 }) {
   const applySaved = useRef(onApplySaved);
@@ -51,7 +55,7 @@ export function SearchFilterBar({
       return;
     }
     void fetchSearchFilter(filterId)
-      .then((filter) => applySaved.current(filter.payload, filter.id))
+      .then((filter) => applySaved.current(filter.payload, filter.id, filter.name, filter.authorName))
       .catch((error: unknown) => {
         fail.current?.(error instanceof Error ? error.message : "Could not load filter");
       });
@@ -67,7 +71,9 @@ export function SearchFilterBar({
       onNavigate(searchWithFilter(path, value));
       return;
     }
-    if (filterParamFromSearch(search)) {
+    if (textHref) {
+      onNavigate(textHref(value));
+    } else if (filterParamFromSearch(search)) {
       onNavigate(path);
     }
     onApplyText(value);
@@ -75,7 +81,9 @@ export function SearchFilterBar({
 
   function clear() {
     onTextChange("");
-    if (filterParamFromSearch(search)) {
+    if (textHref) {
+      onNavigate(textHref(""));
+    } else if (filterParamFromSearch(search)) {
       onNavigate(path);
     }
     onApplyText("");
@@ -85,7 +93,7 @@ export function SearchFilterBar({
     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
       {before}
       <TextField
-        label="Filter"
+        label={fieldLabel}
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
         onMouseEnter={() => setHover(true)}

@@ -4,10 +4,14 @@ import test from "node:test";
 import {
   accessFrom,
   adminRoleKey,
+  canActInProject,
+  canAdminProject,
   canOpenAdmin,
   canOpenGlobalAdminPage,
   canOpenProjectPage,
   canViewProject,
+  projectGuestRoleKey,
+  projectWorkerRoleKey,
   effectiveRole,
   isSuperadmin,
   projectAdminRoleKey,
@@ -97,4 +101,23 @@ test("участник видит свой проект, а чужой прое�
   assert.equal(canViewProject(member, 1), true);
   assert.equal(canViewProject(member, 2), false);
   assert.equal(canViewProject(accessFrom([{ scope: "global", roleKey: adminRoleKey, groupId: null, projectId: null }]), 2), true);
+});
+
+test("guest видит проект, worker действует, admin правит", () => {
+  const guest = accessFrom([{ scope: "project", roleKey: projectGuestRoleKey, groupId: null, projectId: 1 }]);
+  const worker = accessFrom([{ scope: "project", roleKey: projectWorkerRoleKey, groupId: null, projectId: 1 }]);
+  const admin = accessFrom([{ scope: "project", roleKey: projectAdminRoleKey, groupId: null, projectId: 1 }]);
+  assert.equal(canViewProject(guest, 1), true);
+  assert.equal(canActInProject(guest, 1), false);
+  assert.equal(canAdminProject(guest, 1), false);
+  assert.equal(canViewProject(worker, 1), true);
+  assert.equal(canActInProject(worker, 1), true);
+  assert.equal(canAdminProject(worker, 1), false);
+  assert.equal(canAdminProject(admin, 1), true);
+  assert.equal(canAdminProject(admin, 2), false);
+  assert.equal(canActInProject(admin, 1), true);
+  const global = accessFrom([{ scope: "global", roleKey: adminRoleKey, groupId: null, projectId: null }]);
+  const superadmin = accessFrom([{ scope: "global", roleKey: superadminRoleKey, groupId: null, projectId: null }]);
+  assert.equal(canAdminProject(global, 1), true);
+  assert.equal(canAdminProject(superadmin, 1), true);
 });

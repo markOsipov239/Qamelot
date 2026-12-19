@@ -105,6 +105,20 @@ export function createAppTheme(name: ThemeName = activeTheme) {
           },
         },
       },
+      MuiAutocomplete: {
+        styleOverrides: {
+          root: {
+            "& .MuiOutlinedInput-root": {
+              paddingTop: 0,
+              paddingBottom: 0,
+              paddingLeft: 0,
+            },
+            "& .MuiOutlinedInput-root .MuiAutocomplete-input": {
+              padding,
+            },
+          },
+        },
+      },
     },
   });
 }

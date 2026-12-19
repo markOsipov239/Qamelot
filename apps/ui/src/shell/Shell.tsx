@@ -1,16 +1,30 @@
 import { Box, Typography } from "@mui/material";
+import { canOpenAdmin } from "@qamelot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { fetchAgent } from "../api";
+import { AdminPage } from "../admin/AdminPage";
 import { AgentPage } from "../agent/AgentPage";
+import { IntegrationCreatePage } from "../integrations/IntegrationCreatePage";
+import { IntegrationEditPage } from "../integrations/IntegrationEditPage";
+import { IntegrationsPage } from "../integrations/IntegrationsPage";
 import { DatabasePage } from "../database/DatabasePage";
-import { HelloPage } from "../HelloPage";
 import { LogsPage } from "../logs/LogsPage";
 import { ProjectCreatePage } from "../projects/ProjectCreatePage";
 import { ProjectEditPage } from "../projects/ProjectEditPage";
 import { ProjectOverviewPage } from "../projects/ProjectOverviewPage";
+import { ProjectSectionPage } from "../projects/ProjectSectionPage";
+import { QarantineHistoryEventPage } from "../qarantine/QarantineHistoryEventPage";
+import { QarantineHistoryPage } from "../qarantine/QarantineHistoryPage";
+import { QarantinePage } from "../qarantine/QarantinePage";
 import { ProjectsPage } from "../projects/ProjectsPage";
+import { GroupCreatePage } from "../users/GroupCreatePage";
+import { GroupEditPage } from "../users/GroupEditPage";
+import { ProfilePage } from "../users/ProfilePage";
+import { UserCreatePage } from "../users/UserCreatePage";
+import { UserEditPage } from "../users/UserEditPage";
+import { UserProfilePage } from "../users/UserProfilePage";
 import { UsersPage } from "../users/UsersPage";
 import { surfacePadding } from "../theme/theme";
 import type { AppUser } from "../user/user";
@@ -20,8 +34,17 @@ import {
   chatPresentation,
   chatView,
   navModes,
+  groupIdFromPath,
+  integrationIdFromPath,
+  isProjectSectionPage,
   pageForPath,
+  pageTitle,
   projectIdFromPath,
+  statsTestcaseIdFromPath,
+  testcaseIdFromPath,
+  qarantineHistoryEventIdFromPath,
+  profileUserIdFromPath,
+  userIdFromPath,
   readChatWidth,
   readCrown,
   readChoice,
@@ -71,7 +94,13 @@ export function Shell({ user }: { user: AppUser }) {
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-      <TopBar user={user} onHome={() => navigate("/")} onProfile={() => navigate("/")} />
+      <TopBar
+        user={user}
+        path={path}
+        onHome={() => navigate("/")}
+        onProfile={() => navigate("/profile")}
+        onNavigate={navigate}
+      />
       <Box sx={{ display: "flex", flex: 1, minHeight: 0, position: "relative" }}>
         <SideNav
           mode={navMode}
@@ -95,6 +124,7 @@ export function Shell({ user }: { user: AppUser }) {
           <ChatPanel
             mode={chatMode}
             overlay={chat.overlay}
+            floating={chat.floating}
             width={chatWidth}
             chat={conversation}
             crown={crown}
@@ -123,6 +153,29 @@ function Page({
   user: AppUser;
   onNavigate: (href: string) => void;
 }): ReactNode {
+  if (page === "admin") {
+    if (!canOpenAdmin(user.access)) {
+      return <Typography>This page is available to a global admin or a project admin.</Typography>;
+    }
+    return <AdminPage user={user} onNavigate={onNavigate} />;
+  }
+  if (page === "integrations" || page === "integration-new" || page === "integration") {
+    if (!user.access.globalAdmin) {
+      return <Typography>This page is available to a global admin.</Typography>;
+    }
+    if (page === "integration-new") {
+      return <IntegrationCreatePage user={user} onNavigate={onNavigate} />;
+    }
+    if (page === "integration") {
+      const integrationId = integrationIdFromPath(path);
+      return integrationId ? (
+        <IntegrationEditPage user={user} integrationId={integrationId} onNavigate={onNavigate} />
+      ) : (
+        <Typography>Page not found</Typography>
+      );
+    }
+    return <IntegrationsPage user={user} onNavigate={onNavigate} />;
+  }
   if (page === "agent" || page === "database" || page === "logs") {
     if (!user.access.globalAdmin) {
       return <Typography>This page is available to a global admin.</Typography>;
@@ -135,31 +188,102 @@ function Page({
     }
     return <LogsPage search={search} onNavigate={onNavigate} />;
   }
-  if (page === "projects" || page === "project-new" || page === "project" || page === "project-edit") {
+  if (
+    page === "projects" ||
+    page === "project-new" ||
+    page === "project" ||
+    page === "project-edit" ||
+    isProjectSectionPage(page)
+  ) {
     if (page === "project-new") {
       return <ProjectCreatePage user={user} onNavigate={onNavigate} />;
     }
-    if (page === "project" || page === "project-edit") {
+    if (page === "project" || page === "project-edit" || isProjectSectionPage(page)) {
       const projectId = projectIdFromPath(path);
       if (!projectId) {
         return <Typography>Page not found</Typography>;
       }
-      return page === "project-edit" ? (
-        <ProjectEditPage user={user} projectId={projectId} onNavigate={onNavigate} />
-      ) : (
-        <ProjectOverviewPage user={user} projectId={projectId} />
-      );
+      if (page === "project-edit") {
+        return <ProjectEditPage user={user} projectId={projectId} onNavigate={onNavigate} />;
+      }
+      if (page === "project-qarantine") {
+        return <QarantinePage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;
+      }
+      if (page === "project-qarantine-history") {
+        return <QarantineHistoryPage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;
+      }
+      if (page === "project-qarantine-history-event") {
+        const eventId = qarantineHistoryEventIdFromPath(path);
+        if (!eventId) {
+          return <Typography>Page not found</Typography>;
+        }
+        return (
+          <QarantineHistoryEventPage
+            user={user}
+            projectId={projectId}
+            eventId={eventId}
+            search={search}
+            onNavigate={onNavigate}
+          />
+        );
+      }
+      if (isProjectSectionPage(page)) {
+        return (
+          <ProjectSectionPage
+            user={user}
+            projectId={projectId}
+            title={pageTitle(page)}
+            detail={
+              page === "project-stats"
+                ? statsTestcaseIdFromPath(path) ?? undefined
+                : page === "project-testcases"
+                  ? testcaseIdFromPath(path) ?? undefined
+                  : undefined
+            }
+          />
+        );
+      }
+      return <ProjectOverviewPage user={user} projectId={projectId} onNavigate={onNavigate} />;
     }
     return <ProjectsPage user={user} onNavigate={onNavigate} />;
   }
-  if (page === "users") {
+  if (page === "users" || page === "user-new" || page === "user" || page === "group-new" || page === "group") {
     if (!user.access.globalAdmin && user.access.projectIds.length === 0) {
       return <Typography>This page is available to a project admin.</Typography>;
     }
-    return <UsersPage user={user} />;
+    if (page === "user-new") {
+      return <UserCreatePage user={user} onNavigate={onNavigate} />;
+    }
+    if (page === "user") {
+      const userId = userIdFromPath(path);
+      return userId ? <UserEditPage user={user} userId={userId} onNavigate={onNavigate} /> : <Typography>Page not found</Typography>;
+    }
+    if (page === "group-new") {
+      return <GroupCreatePage user={user} onNavigate={onNavigate} />;
+    }
+    if (page === "group") {
+      const groupId = groupIdFromPath(path);
+      return groupId ? (
+        <GroupEditPage user={user} groupId={groupId} onNavigate={onNavigate} />
+      ) : (
+        <Typography>Page not found</Typography>
+      );
+    }
+    return <UsersPage user={user} onNavigate={onNavigate} />;
+  }
+  if (page === "user-profile") {
+    const userId = profileUserIdFromPath(path);
+    return userId ? (
+      <UserProfilePage user={user} userId={userId} />
+    ) : (
+      <Typography>Page not found</Typography>
+    );
+  }
+  if (page === "profile" || page === "home") {
+    return <ProfilePage user={user} />;
   }
   if (page === "missing") {
     return <Typography>Page not found</Typography>;
   }
-  return <HelloPage user={user} />;
+  return <Typography>Page not found</Typography>;
 }

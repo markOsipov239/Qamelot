@@ -3,7 +3,8 @@ import { z } from "zod";
 import { logLevels } from "./ops.js";
 
 export const searchFilterTtlMs = 24 * 60 * 60 * 1000;
-export const searchFilterScopes = ["logs"] as const;
+export const searchFilterScopes = ["logs", "qarantine"] as const;
+export const searchFilterNameLimit = 120;
 
 export const logsFilterPayloadSchema = z.object({
   q: z.string().trim().max(200).default(""),
@@ -11,21 +12,48 @@ export const logsFilterPayloadSchema = z.object({
   limit: z.coerce.number().int().min(1).max(999).default(500),
 });
 
-export const searchFilterWriteSchema = z.object({
-  scope: z.enum(searchFilterScopes),
-  payload: logsFilterPayloadSchema,
+export const qarantineFilterPayloadSchema = z.object({
+  projectId: z.number().int().positive(),
+  q: z.string().trim().max(2000).default(""),
+  task: z.string().trim().max(2000).default(""),
 });
 
-export const searchFilterSchema = z.object({
+export const searchFilterWriteSchema = z.discriminatedUnion("scope", [
+  z.object({
+    scope: z.literal("logs"),
+    name: z.string().trim().min(1).max(searchFilterNameLimit),
+    payload: logsFilterPayloadSchema,
+  }),
+  z.object({
+    scope: z.literal("qarantine"),
+    name: z.string().trim().min(1).max(searchFilterNameLimit),
+    payload: qarantineFilterPayloadSchema,
+  }),
+]);
+
+const searchFilterBaseSchema = z.object({
   id: z.string().uuid(),
-  scope: z.enum(searchFilterScopes),
-  payload: logsFilterPayloadSchema,
+  name: z.string(),
+  authorId: z.string(),
+  authorName: z.string(),
   expiresAt: z.string(),
   path: z.string(),
 });
 
+export const searchFilterSchema = z.discriminatedUnion("scope", [
+  searchFilterBaseSchema.extend({
+    scope: z.literal("logs"),
+    payload: logsFilterPayloadSchema,
+  }),
+  searchFilterBaseSchema.extend({
+    scope: z.literal("qarantine"),
+    payload: qarantineFilterPayloadSchema,
+  }),
+]);
+
 export type SearchFilterScope = (typeof searchFilterScopes)[number];
 export type LogsFilterPayload = z.infer<typeof logsFilterPayloadSchema>;
+export type QarantineFilterPayload = z.infer<typeof qarantineFilterPayloadSchema>;
 export type SearchFilterWrite = z.infer<typeof searchFilterWriteSchema>;
 export type SearchFilter = z.infer<typeof searchFilterSchema>;
 
@@ -44,9 +72,12 @@ export function normalizeLogsFilterPayload(payload: LogsFilterPayload): LogsFilt
   };
 }
 
-export function searchFilterPath(scope: SearchFilterScope, id: string): string {
+export function searchFilterPath(scope: SearchFilterScope, id: string, projectId?: number): string {
   if (scope === "logs") {
     return `/admin/logs?filter=${id}`;
+  }
+  if (scope === "qarantine" && projectId) {
+    return `/projects/${projectId}/qarantine?filter=${id}`;
   }
   return `/?filter=${id}`;
 }

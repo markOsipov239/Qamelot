@@ -1,35 +1,37 @@
 import type { Access, CurrentUser } from "@qamelot/contracts";
 
-/** Display name of the superadmin until profiles are edited in the product. */
-export const superadminStub = {
-  displayName: "Admin",
-} as const;
-
 export type AppUser = {
+  id: string;
   username: string;
   displayName: string;
+  avatar: string;
   isSuperadmin: boolean;
   access: Access;
 };
 
 /** When the database is down, the shell still opens so Database and Logs stay reachable. */
 export const degradedAdmin: AppUser = {
+  id: "00000000-0000-4000-8000-000000000000",
   username: "admin",
-  displayName: superadminStub.displayName,
+  displayName: "Admin",
+  avatar: "",
   isSuperadmin: true,
-  access: { superadmin: true, globalAdmin: true, projectIds: [], memberProjectIds: [] },
+  access: {
+    superadmin: true,
+    globalAdmin: true,
+    projectIds: [],
+    workerProjectIds: [],
+    memberProjectIds: [],
+  },
 };
 
-/**
- * Superadmin is the in-code stub. Every other account uses the name stored in the database.
- * The account name is the username until a separate display name exists.
- */
 export function appUser(user: CurrentUser): AppUser {
-  const superadmin = user.access.superadmin;
   return {
+    id: user.id,
     username: user.username,
-    displayName: superadmin ? superadminStub.displayName : user.username,
-    isSuperadmin: superadmin,
+    displayName: user.displayName || user.username,
+    avatar: user.avatar,
+    isSuperadmin: user.access.superadmin,
     access: user.access,
   };
 }

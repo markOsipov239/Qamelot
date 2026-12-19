@@ -11,16 +11,21 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
-import { loginRequestSchema, rulesSchema } from "@qamelot/contracts";
+import { loginRequestSchema, rulesSchema, userWriteSchema } from "@qamelot/contracts";
 import type { Response } from "express";
 
 import { isDatabaseUnavailable } from "../db/unavailable.js";
+import { DirectoryStore, UsernameTakenError } from "../directory/directory.store.js";
 import { AuthService, InvalidCredentialsError } from "./auth.service.js";
 import { clearSessionCookie, readCookie, sessionCookie, sessionCookieName } from "./cookies.js";
+import { hashPassword } from "./password.js";
 
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly directory: DirectoryStore,
+  ) {}
 
   @Post("login")
   @HttpCode(200)
@@ -48,6 +53,42 @@ export class AuthController {
   async me(@Headers("cookie") cookie: string | undefined) {
     const session = await this.open(cookie);
     return session.user;
+  }
+
+  @Put("me")
+  async saveMe(@Headers("cookie") cookie: string | undefined, @Body() body: unknown) {
+    const session = await this.open(cookie);
+    const parsed = userWriteSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException("Invalid request");
+    }
+    try {
+      const password = parsed.data.password?.trim() ? await hashPassword(parsed.data.password) : undefined;
+      const profile = await this.directory.updateUser(session.userId, parsed.data, password);
+      if (!profile) {
+        throw new UnauthorizedException();
+      }
+      const current = await this.auth.currentUser(this.token(cookie));
+      return current ?? profile;
+    } catch (error) {
+      if (error instanceof UsernameTakenError) {
+        throw new BadRequestException(error.message);
+      }
+      if (isDatabaseUnavailable(error)) {
+        throw new ServiceUnavailableException("Database unavailable");
+      }
+      throw error;
+    }
+  }
+
+  @Get("me/roles")
+  async myRoles(@Headers("cookie") cookie: string | undefined) {
+    const session = await this.open(cookie);
+    const roles = await this.directory.getUserRoles(session.userId);
+    if (!roles) {
+      throw new UnauthorizedException();
+    }
+    return roles;
   }
 
   @Get("rules")

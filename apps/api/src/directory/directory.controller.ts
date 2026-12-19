@@ -13,22 +13,23 @@ import {
 } from "@nestjs/common";
 import {
   canAdminProject,
+  canManageGroup,
   canOpenProjectPage,
   canViewProject,
   createUserSchema,
-  globalAdminSchema,
-  groupGrantSchema,
-  groupMemberSchema,
+  groupUpdateSchema,
   groupWriteSchema,
   parseProjectId,
   projectWriteSchema,
+  userRolesWriteSchema,
+  userWriteSchema,
 } from "@qamelot/contracts";
 
 import { AuthService } from "../auth/auth.service.js";
 import { hashPassword } from "../auth/password.js";
 import { requireSession } from "../auth/session.js";
-import { DirectoryStore } from "./directory.store.js";
-import { visibleUsers } from "./visible-users.js";
+import { DirectoryStore, UsernameTakenError } from "./directory.store.js";
+import { visibleGroups, visibleUsers } from "./visible-users.js";
 
 function requireProjectId(value: string): number {
   const id = parseProjectId(value);
@@ -36,6 +37,13 @@ function requireProjectId(value: string): number {
     throw new BadRequestException("Invalid request");
   }
   return id;
+}
+
+function requireUserId(value: string): string {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new BadRequestException("Invalid request");
+  }
+  return value;
 }
 
 @Controller()
@@ -123,64 +131,134 @@ export class DirectoryController {
     if (!parsed.success) {
       throw new BadRequestException("Invalid request");
     }
-    return this.directory.createLocalUser(parsed.data.username, await hashPassword(parsed.data.password));
+    try {
+      return await this.directory.createLocalUser(
+        parsed.data.username,
+        await hashPassword(parsed.data.password),
+        parsed.data.displayName,
+        parsed.data.avatar,
+      );
+    } catch (error) {
+      if (error instanceof UsernameTakenError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
-  @Put("users/:id/admin")
-  async setAdmin(
+  @Get("users/:id")
+  async user(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
+    await requireSession(this.auth, cookie);
+    const id = requireUserId(rawId);
+    const profile = await this.directory.getUser(id);
+    if (!profile) {
+      throw new NotFoundException("User not found");
+    }
+    return profile;
+  }
+
+  @Put("users/:id")
+  async updateUser(
     @Headers("cookie") cookie: string | undefined,
-    @Param("id") id: string,
+    @Param("id") rawId: string,
     @Body() body: unknown,
   ) {
     const session = await requireSession(this.auth, cookie);
-    const parsed = globalAdminSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException("Invalid request");
-    }
-    if (!parsed.data.globalAdmin && !session.user.access.superadmin) {
-      throw new ForbiddenException("Superadmin only");
-    }
-    if (parsed.data.globalAdmin && !session.user.access.globalAdmin) {
+    if (!session.user.access.globalAdmin) {
       throw new ForbiddenException("Global admin only");
     }
-    await this.directory.setGlobalAdmin(id, parsed.data.globalAdmin);
-    return { ok: true };
-  }
-
-  @Put("users/:id/projects/:projectId")
-  async setProjectAdmin(
-    @Headers("cookie") cookie: string | undefined,
-    @Param("id") id: string,
-    @Param("projectId") rawProjectId: string,
-    @Body() body: unknown,
-  ) {
-    const session = await requireSession(this.auth, cookie);
-    const projectId = requireProjectId(rawProjectId);
-    if (!canAdminProject(session.user.access, projectId)) {
-      throw new ForbiddenException("Project admin only");
-    }
-    const parsed = globalAdminSchema.safeParse(body);
+    const parsed = userWriteSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException("Invalid request");
     }
-    await this.directory.setProjectAdmin(id, projectId, parsed.data.globalAdmin);
+    try {
+      const password = parsed.data.password?.trim() ? await hashPassword(parsed.data.password) : undefined;
+      const profile = await this.directory.updateUser(requireUserId(rawId), parsed.data, password);
+      if (!profile) {
+        throw new NotFoundException("User not found");
+      }
+      return profile;
+    } catch (error) {
+      if (error instanceof UsernameTakenError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  @Delete("users/:id")
+  async deleteUser(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
+    const session = await requireSession(this.auth, cookie);
+    if (!session.user.access.globalAdmin) {
+      throw new ForbiddenException("Global admin only");
+    }
+    const id = requireUserId(rawId);
+    if (id === session.userId) {
+      throw new BadRequestException("You cannot delete your own account");
+    }
+    const roles = await this.directory.getUserRoles(id);
+    if (!roles) {
+      throw new NotFoundException("User not found");
+    }
+    if (roles.superadmin) {
+      throw new ForbiddenException("Superadmin cannot be deleted");
+    }
+    const deleted = await this.directory.deleteUser(id);
+    if (!deleted) {
+      throw new NotFoundException("User not found");
+    }
     return { ok: true };
+  }
+
+  @Get("users/:id/roles")
+  async userRoles(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
+    const session = await requireSession(this.auth, cookie);
+    const id = requireUserId(rawId);
+    await this.requireVisibleUser(session.user.access, session.userId, id);
+    const roles = await this.directory.getUserRoles(id);
+    if (!roles) {
+      throw new NotFoundException("User not found");
+    }
+    return roles;
+  }
+
+  @Put("users/:id/roles")
+  async setUserRoles(
+    @Headers("cookie") cookie: string | undefined,
+    @Param("id") rawId: string,
+    @Body() body: unknown,
+  ) {
+    const session = await requireSession(this.auth, cookie);
+    if (!canOpenProjectPage(session.user.access)) {
+      throw new ForbiddenException("Project admin only");
+    }
+    const parsed = userRolesWriteSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException("Invalid request");
+    }
+    const id = requireUserId(rawId);
+    await this.requireVisibleUser(session.user.access, session.userId, id);
+    const roles = await this.directory.setUserRoles(id, parsed.data, session.user.access);
+    if (!roles) {
+      throw new NotFoundException("User not found");
+    }
+    return roles;
   }
 
   @Get("groups")
   async groups(@Headers("cookie") cookie: string | undefined) {
     const session = await requireSession(this.auth, cookie);
-    if (!session.user.access.globalAdmin) {
-      throw new ForbiddenException("Global admin only");
+    if (!canOpenProjectPage(session.user.access)) {
+      throw new ForbiddenException("Project admin only");
     }
-    return { groups: await this.directory.listGroups() };
+    return { groups: visibleGroups(await this.directory.listGroups(), session.user.access) };
   }
 
   @Post("groups")
   async createGroup(@Headers("cookie") cookie: string | undefined, @Body() body: unknown) {
     const session = await requireSession(this.auth, cookie);
-    if (!session.user.access.globalAdmin) {
-      throw new ForbiddenException("Global admin only");
+    if (!canOpenProjectPage(session.user.access)) {
+      throw new ForbiddenException("Project admin only");
     }
     const parsed = groupWriteSchema.safeParse(body);
     if (!parsed.success) {
@@ -189,45 +267,75 @@ export class DirectoryController {
     return this.directory.createGroup(parsed.data.name);
   }
 
-  @Post("groups/:id/members")
-  async addMember(
+  @Get("groups/:id")
+  async group(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
+    const session = await requireSession(this.auth, cookie);
+    const group = await this.requireVisibleGroup(session.user.access, requireUserId(rawId));
+    return group;
+  }
+
+  @Put("groups/:id")
+  async updateGroup(
     @Headers("cookie") cookie: string | undefined,
-    @Param("id") id: string,
+    @Param("id") rawId: string,
     @Body() body: unknown,
   ) {
     const session = await requireSession(this.auth, cookie);
-    if (!session.user.access.globalAdmin) {
-      throw new ForbiddenException("Global admin only");
+    const id = requireUserId(rawId);
+    const current = await this.requireVisibleGroup(session.user.access, id);
+    if (!canManageGroup(session.user.access, current)) {
+      throw new ForbiddenException("You cannot edit this group");
     }
-    const parsed = groupMemberSchema.safeParse(body);
+    const parsed = groupUpdateSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException("Invalid request");
     }
-    await this.directory.addGroupMember(id, parsed.data.userId);
+    const group = await this.directory.updateGroup(id, parsed.data, session.user.access);
+    if (!group) {
+      throw new NotFoundException("Group not found");
+    }
+    return group;
+  }
+
+  @Delete("groups/:id")
+  async deleteGroup(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
+    const session = await requireSession(this.auth, cookie);
+    const id = requireUserId(rawId);
+    const current = await this.requireVisibleGroup(session.user.access, id);
+    if (!canManageGroup(session.user.access, current)) {
+      throw new ForbiddenException("You cannot delete this group");
+    }
+    const deleted = await this.directory.deleteGroup(id);
+    if (!deleted) {
+      throw new NotFoundException("Group not found");
+    }
     return { ok: true };
   }
 
-  @Put("groups/:id/grants")
-  async setGrants(
-    @Headers("cookie") cookie: string | undefined,
-    @Param("id") id: string,
-    @Body() body: unknown,
-  ) {
-    const session = await requireSession(this.auth, cookie);
-    if (!session.user.access.globalAdmin) {
-      throw new ForbiddenException("Global admin only");
+  private async requireVisibleUser(access: Parameters<typeof visibleUsers>[1], actorId: string, id: string) {
+    if (id === actorId || access.globalAdmin) {
+      return;
     }
-    const parsed = groupGrantSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException("Invalid request");
+    if (!canOpenProjectPage(access)) {
+      throw new ForbiddenException("Project admin only");
     }
-    if (parsed.data.globalAdmin && !session.user.access.superadmin) {
-      const current = (await this.directory.listGroups()).find((group) => group.id === id);
-      if (!current?.globalAdmin) {
-        throw new ForbiddenException("Superadmin only");
-      }
+    const visible = visibleUsers(await this.directory.listUsers(), access);
+    if (!visible.some((user) => user.id === id)) {
+      throw new ForbiddenException("Project admin only");
     }
-    await this.directory.setGroupGrants(id, parsed.data.globalAdmin, parsed.data.projectIds);
-    return { ok: true };
+  }
+
+  private async requireVisibleGroup(access: Parameters<typeof visibleGroups>[1], id: string) {
+    if (!canOpenProjectPage(access)) {
+      throw new ForbiddenException("Project admin only");
+    }
+    const group = await this.directory.getGroup(id);
+    if (!group) {
+      throw new NotFoundException("Group not found");
+    }
+    if (!visibleGroups([group], access).some((item) => item.id === id)) {
+      throw new ForbiddenException("Project admin only");
+    }
+    return group;
   }
 }

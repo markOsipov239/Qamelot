@@ -9,7 +9,7 @@ import {
   Param,
   Post,
 } from "@nestjs/common";
-import { searchFilterWriteSchema } from "@qamelot/contracts";
+import { canViewProject, searchFilterWriteSchema } from "@qamelot/contracts";
 
 import { AuthService } from "../auth/auth.service.js";
 import { requireSession } from "../auth/session.js";
@@ -32,7 +32,10 @@ export class SearchFilterController {
     if (parsed.data.scope === "logs" && !session.user.access.globalAdmin) {
       throw new ForbiddenException("Global admin only");
     }
-    return this.filters.create(session.userId, parsed.data);
+    if (parsed.data.scope === "qarantine" && !canViewProject(session.user.access, parsed.data.payload.projectId)) {
+      throw new ForbiddenException("Project member only");
+    }
+    return this.filters.create({ id: session.userId, name: session.user.displayName }, parsed.data);
   }
 
   @Get(":id")
@@ -44,6 +47,9 @@ export class SearchFilterController {
     }
     if (filter.scope === "logs" && !session.user.access.globalAdmin) {
       throw new ForbiddenException("Global admin only");
+    }
+    if (filter.scope === "qarantine" && !canViewProject(session.user.access, filter.payload.projectId)) {
+      throw new ForbiddenException("Project member only");
     }
     return filter;
   }

@@ -1,7 +1,6 @@
-import { Box, Button, IconButton, Stack, Typography } from "@mui/material";
-import { canAdminProject } from "@qamelot/contracts";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Settings } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { fetchProjects } from "../api";
 import { DataError } from "../DataError";
@@ -37,24 +36,10 @@ export function ProjectsPage({
             borderRadius: 1,
             cursor: "pointer",
             "&:hover": { bgcolor: "action.hover" },
-            "&:hover .project-settings, &:focus-within .project-settings": { opacity: 1 },
           }}
         >
           <ProjectAvatar name={project.name} avatar={project.avatar} />
           <Typography sx={{ flex: 1 }}>{project.name}</Typography>
-          {canAdminProject(user.access, project.id) ? (
-            <IconButton
-              className="project-settings"
-              aria-label={`Settings for ${project.name}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onNavigate(`/projects/${project.id}/edit`);
-              }}
-              sx={{ opacity: 0 }}
-            >
-              <Settings size={18} aria-hidden />
-            </IconButton>
-          ) : null}
         </Box>
       ))}
       {user.access.globalAdmin ? (

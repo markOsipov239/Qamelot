@@ -1,8 +1,10 @@
-import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey(),
   username: text("username").notNull().unique(),
+  displayName: text("display_name").notNull().default(""),
+  avatar: text("avatar").notNull().default(""),
   agentRules: text("agent_rules").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -85,16 +87,77 @@ export const groupGrants = pgTable("group_grants", {
     .references(() => groups.id),
   globalAdmin: boolean("global_admin").notNull().default(false),
   projectId: integer("project_id"),
+  roleKey: text("role_key"),
 });
 
 export const searchFilters = pgTable("search_filters", {
   id: uuid("id").primaryKey(),
   scope: text("scope").notNull(),
+  name: text("name").notNull().default(""),
   payload: jsonb("payload").notNull(),
   createdBy: uuid("created_by")
     .notNull()
     .references(() => users.id),
+  authorName: text("author_name").notNull().default(""),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const integrations = pgTable("integrations", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  system: text("system").notNull(),
+  category: text("category").notNull(),
+  config: jsonb("config").notNull(),
+  secrets: jsonb("secrets").notNull(),
+  templates: jsonb("templates").notNull(),
+});
+
+export const projectIntegrations = pgTable(
+  "project_integrations",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id),
+    integrationId: uuid("integration_id")
+      .notNull()
+      .references(() => integrations.id),
+    config: jsonb("config").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.integrationId] })],
+);
+
+export const blockedTests = pgTable(
+  "blocked_tests",
+  {
+    id: uuid("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    fullName: text("full_name").notNull(),
+    shortName: text("short_name").notNull(),
+    testcaseId: text("testcase_id").notNull().default(""),
+    tmsTask: text("tms_task").notNull().default(""),
+    comment: text("comment").notNull().default(""),
+    branchFilter: text("branch_filter").notNull().default(""),
+    team: text("team").notNull().default(""),
+    allowTrialRuns: boolean("allow_trial_runs").notNull().default(false),
+    blockDate: timestamp("block_date", { withTimezone: true }).notNull().defaultNow(),
+    commentAuthorId: text("comment_author_id").notNull().default(""),
+    commentAuthorName: text("comment_author_name").notNull().default(""),
+  },
+  (table) => [uniqueIndex("blocked_tests_project_full_name").on(table.projectId, table.fullName)],
+);
+
+export const blockedTestEvents = pgTable("blocked_test_events", {
+  id: uuid("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  event: text("event").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  authorId: text("author_id").notNull().default(""),
+  authorName: text("author_name").notNull().default(""),
+  blockedTest: jsonb("blocked_test").notNull(),
 });
 
 export const sessions = pgTable("sessions", {

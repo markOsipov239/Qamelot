@@ -6,7 +6,7 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build",
     "start": "node server.mjs",
-    "test": "node --experimental-strip-types --test src/theme/theme.test.ts src/user/user.test.ts src/shell/layout.test.ts src/shell/chat.test.ts src/shell/chatMarkdown.test.ts src/agent/systemPrompts.test.ts src/projects/avatarCrop.test.ts src/logs/formatLogDate.test.ts src/logs/formatLogMessage.test.ts src/search/savedFilter.test.ts src/database/formatDatabaseCell.test.ts"
+    "test": "node --experimental-strip-types --test src/theme/theme.test.ts src/user/user.test.ts src/shell/layout.test.ts src/shell/breadcrumbs.test.ts src/shell/chat.test.ts src/shell/chatMarkdown.test.ts src/agent/systemPrompts.test.ts src/projects/avatarCrop.test.ts src/logs/formatLogDate.test.ts src/logs/formatLogMessage.test.ts src/search/savedFilter.test.ts src/database/formatDatabaseCell.test.ts src/integrations/systemOptions.test.ts src/projects/projectIntegrationDrafts.test.ts src/qarantine/qarantineView.test.ts src/qarantine/qarantineSearch.test.ts src/qarantine/branchFilter.test.ts src/qarantine/searchChips.test.ts src/qarantine/historyGroups.test.ts src/qarantine/historyActions.test.ts src/users/accountAccess.test.ts src/users/userForm.test.ts"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

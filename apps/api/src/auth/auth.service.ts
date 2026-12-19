@@ -56,7 +56,11 @@ export class AuthService {
     if (!session) {
       return null;
     }
-    const access = { ...accessFrom(session.assignments), memberProjectIds: session.memberProjectIds };
+    const fromRoles = accessFrom(session.assignments);
+    const access = {
+      ...fromRoles,
+      memberProjectIds: [...new Set([...fromRoles.memberProjectIds, ...session.memberProjectIds])],
+    };
     const role = effectiveRole(session.assignments);
     const effective =
       role ??
@@ -69,7 +73,10 @@ export class AuthService {
       userId: session.userId,
       rules: session.rules,
       user: {
+        id: session.userId,
         username: session.username,
+        displayName: session.displayName || session.username,
+        avatar: session.avatar,
         effectiveRole: effective ? { scope: effective.scope, roleKey: effective.roleKey } : null,
         access,
       },

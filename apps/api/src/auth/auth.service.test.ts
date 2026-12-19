@@ -56,6 +56,8 @@ function memoryStore(): AuthStore & {
         ? {
             userId: user.id,
             username: user.username,
+            displayName: user.username,
+            avatar: "",
             rules: "",
             assignments: user.assignments,
             memberProjectIds: [],
@@ -77,11 +79,14 @@ test("вход открывает сессию и оставляет глоба�
   const store = memoryStore();
   const result = await service(store).login("admin", "admin");
   assert.equal(result.user.username, "admin");
+  assert.equal(result.user.id, "user-1");
+  assert.equal(result.user.displayName, "admin");
   assert.deepEqual(result.user.effectiveRole, { scope: "global", roleKey: superadminRoleKey });
   assert.deepEqual(result.user.access, {
     superadmin: true,
     globalAdmin: true,
     projectIds: [],
+    workerProjectIds: [],
     memberProjectIds: [],
   });
   assert.equal(store.sessions.size, 1);
