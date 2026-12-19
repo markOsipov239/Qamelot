@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { AlertProvider } from "./alerts/AlertProvider";
 import { App } from "./App";
 import { createAppTheme } from "./theme/theme";
 
@@ -19,7 +20,9 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider theme={theme}>
         <CssBaseline enableColorScheme />
-        <App />
+        <AlertProvider>
+          <App />
+        </AlertProvider>
       </ThemeProvider>
     </QueryClientProvider>
   </StrictMode>,

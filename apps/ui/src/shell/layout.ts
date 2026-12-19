@@ -328,6 +328,10 @@ export function navLabel(mode: NavMode): "inline" | "tooltip" {
   return mode === "full" ? "inline" : "tooltip";
 }
 
+export function expandableNavSectionAction(labels: "inline" | "tooltip"): "navigate" | "toggle" {
+  return labels === "tooltip" ? "toggle" : "navigate";
+}
+
 export type NavItem = {
   id: string;
   label: string;

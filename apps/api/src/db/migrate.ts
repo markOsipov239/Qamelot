@@ -269,6 +269,37 @@ const migrations = [
       `ALTER TABLE search_filters ADD COLUMN IF NOT EXISTS author_name text NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    id: "012_testrun_forms",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS testrun_forms (
+        project_id integer PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+        default_branch text NOT NULL DEFAULT 'dev',
+        params jsonb NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS testrun_form_presets (
+        id uuid PRIMARY KEY,
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        name text NOT NULL,
+        visibility text NOT NULL CHECK (visibility IN ('public', 'personal')),
+        owner_id uuid NOT NULL REFERENCES users (id),
+        default_branch text NOT NULL DEFAULT 'dev',
+        params jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS testrun_form_presets_public_name
+        ON testrun_form_presets (project_id, name)
+        WHERE visibility = 'public'`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS testrun_form_presets_personal_name
+        ON testrun_form_presets (project_id, owner_id, name)
+        WHERE visibility = 'personal'`,
+      `CREATE TABLE IF NOT EXISTS testrun_form_preset_favorites (
+        user_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        preset_id uuid NOT NULL REFERENCES testrun_form_presets (id) ON DELETE CASCADE,
+        PRIMARY KEY (user_id, preset_id)
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

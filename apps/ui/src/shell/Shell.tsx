@@ -15,6 +15,7 @@ import { ProjectCreatePage } from "../projects/ProjectCreatePage";
 import { ProjectEditPage } from "../projects/ProjectEditPage";
 import { ProjectOverviewPage } from "../projects/ProjectOverviewPage";
 import { ProjectSectionPage } from "../projects/ProjectSectionPage";
+import { TestrunsPage } from "../testruns/TestrunsPage";
 import { QarantineHistoryEventPage } from "../qarantine/QarantineHistoryEventPage";
 import { QarantineHistoryPage } from "../qarantine/QarantineHistoryPage";
 import { QarantinePage } from "../qarantine/QarantinePage";
@@ -208,6 +209,9 @@ function Page({
       }
       if (page === "project-qarantine") {
         return <QarantinePage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;
+      }
+      if (page === "project-testruns") {
+        return <TestrunsPage user={user} projectId={projectId} />;
       }
       if (page === "project-qarantine-history") {
         return <QarantineHistoryPage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;

@@ -58,6 +58,17 @@ import {
   type BlockedTestHistoryItem,
   type BlockedTestWrite,
   type TaskStatus,
+  testrunBranchesSchema,
+  testrunFormPresetListSchema,
+  testrunFormPresetSchema,
+  testrunFormSchema,
+  testrunStartResultSchema,
+  type TestrunForm,
+  type TestrunFormPreset,
+  type TestrunFormPresetWrite,
+  type TestrunFormWrite,
+  type TestrunStartResult,
+  type TestrunStartWrite,
 } from "@qamelot/contracts";
 
 async function readError(response: Response, fallback: string): Promise<string> {
@@ -590,4 +601,108 @@ export async function unblockTest(projectId: number, testId: string): Promise<Bl
     throw new Error(await readError(response, "Could not unblock the test"));
   }
   return blockedTestSchema.parse(await response.json());
+}
+
+export async function fetchTestrunForm(projectId: number): Promise<TestrunForm> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the testrun form"));
+  }
+  return testrunFormSchema.parse(await response.json());
+}
+
+export async function saveTestrunForm(projectId: number, input: TestrunFormWrite): Promise<TestrunForm> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save the testrun form"));
+  }
+  return testrunFormSchema.parse(await response.json());
+}
+
+export async function fetchTestrunFormPresets(projectId: number): Promise<TestrunFormPreset[]> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form/presets`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load form presets"));
+  }
+  return testrunFormPresetListSchema.parse(await response.json()).presets;
+}
+
+export async function createTestrunFormPreset(
+  projectId: number,
+  input: TestrunFormPresetWrite,
+): Promise<TestrunFormPreset> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form/presets`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save the preset"));
+  }
+  return testrunFormPresetSchema.parse(await response.json());
+}
+
+export async function updateTestrunFormPreset(
+  projectId: number,
+  presetId: string,
+  input: TestrunFormPresetWrite,
+): Promise<TestrunFormPreset> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form/presets/${presetId}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save the preset"));
+  }
+  return testrunFormPresetSchema.parse(await response.json());
+}
+
+export async function deleteTestrunFormPreset(projectId: number, presetId: string): Promise<void> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form/presets/${presetId}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not delete the preset"));
+  }
+}
+
+export async function setTestrunFormPresetFavorite(
+  projectId: number,
+  presetId: string,
+  favorite: boolean,
+): Promise<TestrunFormPreset> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form/presets/${presetId}/favorite`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ favorite }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not update the favorite"));
+  }
+  return testrunFormPresetSchema.parse(await response.json());
+}
+
+export async function fetchTestrunBranches(projectId: number): Promise<string[]> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testrun-form/branches`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load branches"));
+  }
+  return testrunBranchesSchema.parse(await response.json()).branches;
+}
+
+export async function startTestrun(projectId: number, input: TestrunStartWrite): Promise<TestrunStartResult> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not start the testrun"));
+  }
+  return testrunStartResultSchema.parse(await response.json());
 }

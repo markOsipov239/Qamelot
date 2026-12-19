@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { fetchProjectIntegrations, fetchProjects } from "../api";
 import { ProjectAvatar } from "../projects/ProjectAvatar";
 import {
+  expandableNavSectionAction,
   navItemSelected,
   navLabel,
   projectHasQamelotTms,
@@ -139,7 +140,7 @@ export function SideNav({
       ))}
       {showProjectSection && currentProjectId ? (
         <Box sx={{ pb: 1 }}>
-          <Divider sx={{ mx: 1.5, my: 0.75 }} />
+          {projectsOpen ? null : <Divider sx={{ mx: 1.5, my: 0.75 }} />}
           <CurrentProjectHeading
             name={currentProject?.name ?? `Project ${currentProjectId}`}
             project={currentProject}
@@ -197,13 +198,13 @@ function ExpandableNavSection({
   children: ReactNode;
 }) {
   return (
-    <Box sx={{ pb: open ? 1 : 0 }}>
+    <Box sx={{ pb: open ? 0.5 : 0 }}>
       <NavButton
         label={label}
         labels={labels}
         selected={selected}
         expanded={open}
-        onClick={onOpen}
+        onClick={expandableNavSectionAction(labels) === "toggle" ? onToggle : onOpen}
         icon={icon}
         trailing={
           labels === "inline" ? (
@@ -224,7 +225,12 @@ function ExpandableNavSection({
           ) : null
         }
       />
-      {open ? children : null}
+      {open ? (
+        <>
+          {children}
+          <Divider sx={{ mx: 1.5, my: 0.75 }} />
+        </>
+      ) : null}
     </Box>
   );
 }

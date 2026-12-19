@@ -13,6 +13,7 @@ import {
   readComposerHeight,
   readCrown,
   navLabel,
+  expandableNavSectionAction,
   chatView,
   navItemSelected,
   pageForPath,
@@ -166,6 +167,11 @@ test("Projects is available to everyone and Admin stays a separate section", () 
 test("a compact menu keeps labels in the tooltip", () => {
   assert.equal(navLabel("full"), "inline");
   assert.equal(navLabel("compact"), "tooltip");
+});
+
+test("a compact expandable section toggles instead of opening its page", () => {
+  assert.equal(expandableNavSectionAction("inline"), "navigate");
+  assert.equal(expandableNavSectionAction("tooltip"), "toggle");
 });
 
 test("the chat panel appears only when the agent is configured", () => {

@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test dist/roles.test.js dist/users.test.js dist/auth.test.js dist/agent.test.js dist/projects.test.js dist/search.test.js dist/ops.test.js dist/integrations.test.js dist/blocked-tests.test.js"
+    "test": "node --test dist/roles.test.js dist/users.test.js dist/auth.test.js dist/agent.test.js dist/projects.test.js dist/search.test.js dist/ops.test.js dist/integrations.test.js dist/blocked-tests.test.js dist/testrun-forms.test.js"
   },
   "dependencies": {
     "zod": "^3.25.76"

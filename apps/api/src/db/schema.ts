@@ -160,6 +160,42 @@ export const blockedTestEvents = pgTable("blocked_test_events", {
   blockedTest: jsonb("blocked_test").notNull(),
 });
 
+export const testrunForms = pgTable("testrun_forms", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  defaultBranch: text("default_branch").notNull().default("dev"),
+  params: jsonb("params").notNull(),
+});
+
+export const testrunFormPresets = pgTable("testrun_form_presets", {
+  id: uuid("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  visibility: text("visibility").notNull(),
+  ownerId: uuid("owner_id")
+    .notNull()
+    .references(() => users.id),
+  defaultBranch: text("default_branch").notNull().default("dev"),
+  params: jsonb("params").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const testrunFormPresetFavorites = pgTable(
+  "testrun_form_preset_favorites",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    presetId: uuid("preset_id")
+      .notNull()
+      .references(() => testrunFormPresets.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.presetId] })],
+);
+
 export const sessions = pgTable("sessions", {
   id: uuid("id").primaryKey(),
   userId: uuid("user_id")

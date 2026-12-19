@@ -20,6 +20,8 @@ import { DatabaseBrowser } from "./ops/database-browser.js";
 import { OpsController } from "./ops/ops.controller.js";
 import { SearchFilterController } from "./search/search-filter.controller.js";
 import { SearchFilterStore } from "./search/search-filter.store.js";
+import { TestrunFormsController } from "./testrun-forms/testrun-forms.controller.js";
+import { TestrunFormsStore } from "./testrun-forms/testrun-forms.store.js";
 
 @Module({})
 export class AppModule {
@@ -35,6 +37,7 @@ export class AppModule {
     const filters = new SearchFilterStore(db);
     const integrations = new IntegrationsStore(db);
     const blockedTests = new BlockedTestsStore(db);
+    const testrunForms = new TestrunFormsStore(db);
     return {
       module: AppModule,
       imports: [
@@ -48,6 +51,7 @@ export class AppModule {
         SearchFilterController,
         IntegrationsController,
         BlockedTestsController,
+        TestrunFormsController,
       ],
       providers: [
         { provide: AuthService, useValue: auth },
@@ -55,6 +59,7 @@ export class AppModule {
         { provide: SearchFilterStore, useValue: filters },
         { provide: IntegrationsStore, useValue: integrations },
         { provide: BlockedTestsStore, useValue: blockedTests },
+        { provide: TestrunFormsStore, useValue: testrunForms },
         { provide: "PG_POOL", useValue: pool },
         { provide: "DATABASE_URL", useValue: databaseUrl },
         { provide: DatabaseBrowser, useValue: new DatabaseBrowser(pool) },
