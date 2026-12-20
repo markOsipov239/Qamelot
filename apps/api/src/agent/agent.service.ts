@@ -100,6 +100,7 @@ export class AgentService {
         path: input.view.path,
         title: input.view.title,
         role: input.role,
+        ...(input.view.projectId ? { projectId: input.view.projectId } : {}),
       },
       messages: input.messages,
     });

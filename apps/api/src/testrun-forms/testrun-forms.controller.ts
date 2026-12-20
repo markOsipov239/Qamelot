@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import {
   BadRequestException,
   Body,
@@ -22,13 +20,12 @@ import {
   testrunFormPresetFavoriteWriteSchema,
   testrunFormPresetWriteSchema,
   testrunFormWriteSchema,
-  testrunStartWriteSchema,
 } from "@qamelot/contracts";
 
 import { AuthService } from "../auth/auth.service.js";
 import { requireSession } from "../auth/session.js";
 import { IntegrationsStore } from "../integrations/integrations.store.js";
-import { listCicdBranches, startCicdJob, type CicdBinding } from "./cicd.js";
+import { listCicdBranches, type CicdBinding } from "./cicd.js";
 import { TestrunFormPresetNameTakenError, TestrunFormsStore } from "./testrun-forms.store.js";
 
 function requireProjectId(value: string): number {
@@ -222,39 +219,6 @@ export class TestrunFormsController {
     } catch {
       return { branches: [] };
     }
-  }
-
-  @Post("projects/:projectId/testruns")
-  async start(
-    @Headers("cookie") cookie: string | undefined,
-    @Param("projectId") projectId: string,
-    @Body() body: unknown,
-  ) {
-    const session = await requireSession(this.auth, cookie);
-    const id = requireProjectId(projectId);
-    if (!canActInProject(session.user.access, id)) {
-      throw new ForbiddenException("Project worker only");
-    }
-    await this.requireProject(id);
-    const parsed = testrunStartWriteSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException("Invalid request");
-    }
-    const binding = await this.cicdFor(id);
-    if (!binding) {
-      throw new BadRequestException("CI integration is not configured");
-    }
-    const testRunId = randomUUID();
-    const params: Record<string, string> = { TEST_RUN_ID: testRunId };
-    for (const param of parsed.data.params) {
-      params[param.name] = param.value;
-    }
-    try {
-      await startCicdJob(binding, parsed.data.branch, params);
-    } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Could not start the testrun");
-    }
-    return { started: true, testRunId, branch: parsed.data.branch };
   }
 
   private requireView(access: Parameters<typeof canViewProject>[0], projectId: number): void {

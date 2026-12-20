@@ -196,6 +196,30 @@ export const testrunFormPresetFavorites = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.presetId] })],
 );
 
+export const testruns = pgTable("testruns", {
+  id: text("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  branch: text("branch").notNull().default(""),
+  commit: text("commit").notNull().default(""),
+  environment: text("environment").notNull().default(""),
+  retries: integer("retries").notNull().default(1),
+  parallelThreads: integer("parallel_threads").notNull().default(1),
+  params: jsonb("params").notNull(),
+  tags: jsonb("tags").notNull(),
+  runners: jsonb("runners").notNull(),
+  testsCount: integer("tests_count").notNull().default(0),
+  successCount: integer("success_count").notNull().default(0),
+  failsCount: integer("fails_count").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  durationMs: integer("duration_ms"),
+  cicdJobId: text("cicd_job_id"),
+});
+
 export const sessions = pgTable("sessions", {
   id: uuid("id").primaryKey(),
   userId: uuid("user_id")

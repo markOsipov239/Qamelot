@@ -17,7 +17,7 @@ import {
   type TestrunStartField,
 } from "@qamelot/contracts";
 
-import { draftFromForm, draftFromPreset, setStartFieldValue, startStateFromDraft } from "./formState";
+import { draftFromForm, draftFromPreset, setStartFieldValue, startStateFromDraft, startStateFromRun } from "./formState";
 import { PresetList } from "./PresetList";
 import { TestrunFormFields } from "./TestrunFormFields";
 import { testrunDialogPaperSx, testrunStartDialogMaxWidth } from "./testrunUi";
@@ -31,6 +31,7 @@ export function StartTestrunDialog({
   canStart,
   canConfigure,
   pending,
+  seed,
   onClose,
   onConfigure,
   onToggleFavorite,
@@ -44,6 +45,7 @@ export function StartTestrunDialog({
   canStart: boolean;
   canConfigure: boolean;
   pending: boolean;
+  seed?: { branch: string; params: { name: string; value: string }[] } | null;
   onClose: () => void;
   onConfigure: (source: { kind: "default" } | { kind: "preset"; preset: TestrunFormPreset }) => void;
   onToggleFavorite: (preset: TestrunFormPreset) => void;
@@ -58,10 +60,10 @@ export function StartTestrunDialog({
       return;
     }
     setSelectedId("default");
-    const next = startStateFromDraft(draftFromForm(form));
+    const next = seed ? startStateFromRun(form, seed) : startStateFromDraft(draftFromForm(form));
     setBranch(next.branch);
     setFields(next.fields);
-  }, [open]);
+  }, [open, seed]);
 
   function applyDefault() {
     setSelectedId("default");

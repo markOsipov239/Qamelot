@@ -76,7 +76,7 @@ export async function startCicdJob(
   branch: string,
   params: Record<string, string>,
   http: HttpSend = defaultHttpSend,
-): Promise<void> {
+): Promise<string | null> {
   if (binding.system === "gitlab") {
     const reply = await http(
       `${trimUrl(binding.config.baseUrl)}/api/v4/projects/${encodeURIComponent(gitlabProjectRef(binding.project))}/pipeline`,
@@ -90,7 +90,7 @@ export async function startCicdJob(
       },
     );
     assertStarted(reply);
-    return;
+    return jsonId(reply.body);
   }
   if (binding.system === "github") {
     const reply = await http(
@@ -102,7 +102,7 @@ export async function startCicdJob(
       },
     );
     assertStarted(reply);
-    return;
+    return null;
   }
   if (binding.system === "teamcity") {
     const reply = await http(`${trimUrl(binding.config.baseUrl)}/app/rest/buildQueue`, {
@@ -117,9 +117,39 @@ export async function startCicdJob(
       }),
     });
     assertStarted(reply);
-    return;
+    return jsonId(reply.body);
   }
   throw new Error("CI integration is not configured");
+}
+
+export async function cancelCicdJob(
+  binding: CicdBinding,
+  jobId: string,
+  http: HttpSend = defaultHttpSend,
+): Promise<void> {
+  if (!jobId) {
+    return;
+  }
+  if (binding.system === "gitlab") {
+    const reply = await http(
+      `${trimUrl(binding.config.baseUrl)}/api/v4/projects/${encodeURIComponent(gitlabProjectRef(binding.project))}/pipelines/${encodeURIComponent(jobId)}/cancel`,
+      {
+        method: "POST",
+        headers: { "private-token": binding.secrets.token ?? "" },
+      },
+    );
+    assertStarted(reply);
+    return;
+  }
+  if (binding.system === "teamcity") {
+    const reply = await http(`${trimUrl(binding.config.baseUrl)}/app/rest/builds/id:${encodeURIComponent(jobId)}`, {
+      method: "POST",
+      headers: { ...teamcityHeaders(binding.secrets.token ?? ""), "content-type": "application/xml" },
+      body: "<buildCancelRequest comment='Canceled from Qamelot' readdIntoQueue='false'/>",
+    });
+    assertStarted(reply);
+    return;
+  }
 }
 
 async function listPagedNames(
@@ -190,4 +220,19 @@ function assertStarted(reply: HttpReply): void {
   if (!reply.ok) {
     throw new Error(reply.body.trim() || `HTTP ${reply.status}`);
   }
+}
+
+function jsonId(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed && typeof parsed === "object" && "id" in parsed) {
+      const id = (parsed as { id: unknown }).id;
+      if (typeof id === "number" || typeof id === "string") {
+        return String(id);
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }

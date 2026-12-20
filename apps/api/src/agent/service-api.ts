@@ -12,12 +12,22 @@ import {
   userRolesWriteSchema,
   userWriteSchema,
   logQuerySchema,
+  blockedTestHistoryMatches,
+  blockedTestListQuerySchema,
   parseProjectId,
+  parseTestrunStatuses,
   projectWriteSchema,
+  relatedBlockedTestEvents,
   rulesSchema,
   searchFilterWriteSchema,
+  testrunListDefaultLimit,
+  testrunListQuerySchema,
   type AgentSettings,
+  type BlockedTest,
+  type BlockedTestHistoryItem,
   type Project,
+  type Testrun,
+  type TestrunListQuery,
 } from "@qamelot/contracts";
 import type { Pool } from "pg";
 
@@ -29,7 +39,9 @@ import { DirectoryStore, UsernameTakenError } from "../directory/directory.store
 import { visibleGroups, visibleUsers } from "../directory/visible-users.js";
 import { LogFile } from "../logs/log-file.js";
 import { publicDatabaseUrl } from "../ops/database-url.js";
+import type { BlockedTestsStore } from "../blocked-tests/blocked-tests.store.js";
 import { SearchFilterStore } from "../search/search-filter.store.js";
+import type { TestrunsStore } from "../testruns/testruns.store.js";
 import type { ApiToolResult } from "./agent.service.js";
 import type { ToolDefinition } from "./chat-client.js";
 
@@ -46,7 +58,13 @@ export type ServiceApiDeps = {
   databaseUrl: string;
   logs: LogFile;
   filters: SearchFilterStore;
+  testruns: Pick<TestrunsStore, "list" | "projectExists">;
+  blockedTests: Pick<BlockedTestsStore, "list" | "history" | "get" | "projectExists">;
 };
+
+const defaultHistoryDays = 180;
+const dayMs = 86_400_000;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const emptyObject = { type: "object", properties: {}, additionalProperties: false };
 
@@ -242,7 +260,7 @@ export const serviceApiTools: ToolDefinition[] = [
   }),
   tool(
     "save_search_filter",
-    "POST /api/v1/search-filters. Saves a search filter for 24 hours and returns its UUID id, human-readable name, and page path. Give the filter a short human-readable name. Use scope logs when the user asks to find logs: put free text in q and error, warn, or info in levels. Use scope qarantine when the user asks to find blocked tests: put projectId, free text in q, and an optional task key. Do not invent an id. Do not return matching log lines or blocked tests.",
+    "POST /api/v1/search-filters. Saves a search filter for 24 hours and returns its UUID id, human-readable name, and page path. Give the filter a short human-readable name. Use scope logs when the user asks to find logs: put free text in q and error, warn, or info in levels. Use scope qarantine when the user asks to save a blocked-test search filter: put projectId, free text in q, and an optional task key. Do not invent an id. Do not return matching log lines.",
     {
       type: "object",
       properties: {
@@ -267,6 +285,68 @@ export const serviceApiTools: ToolDefinition[] = [
     properties: { id: { type: "string" } },
     required: ["id"],
   }),
+  tool(
+    "list_testruns",
+    "GET /api/v1/projects/:projectId/testruns. Lists testruns of a project, newest first. Pass projectId, or the project name if the id is unknown. Optional filters: statuses CREATED, PROCESSING, FINISHED, CANCELED, ERROR; branch; commit; environment; tag; skip; limit. A successful testrun is FINISHED with failsCount 0. For the latest matching run use limit 1.",
+    {
+      type: "object",
+      properties: {
+        projectId: { type: ["integer", "string"] },
+        name: { type: "string" },
+        statuses: { type: "array", items: { type: "string", enum: ["CREATED", "PROCESSING", "FINISHED", "CANCELED", "ERROR"] } },
+        branch: { type: "string" },
+        commit: { type: "string" },
+        environment: { type: "string" },
+        tag: { type: "string" },
+        skip: { type: "integer" },
+        limit: { type: "integer" },
+      },
+    },
+  ),
+  tool(
+    "list_blocked_tests",
+    "GET /api/v1/projects/:projectId/blocked-tests. Lists blocked tests in qarantine. Pass projectId, or the project name if the id is unknown. Optional filters: q for search chips, task for a tracker key, skipTrials.",
+    {
+      type: "object",
+      properties: {
+        projectId: { type: ["integer", "string"] },
+        name: { type: "string" },
+        q: { type: "string" },
+        task: { type: "string" },
+        skipTrials: { type: "boolean" },
+      },
+    },
+  ),
+  tool(
+    "list_blocked_test_history",
+    "GET /api/v1/projects/:projectId/blocked-tests/history. Lists block, edit, and unblock events, newest first. Pass projectId, or the project name if the id is unknown. Optional q filters the events. Optional days keeps events from the last N days and defaults to 180.",
+    {
+      type: "object",
+      properties: {
+        projectId: { type: ["integer", "string"] },
+        name: { type: "string" },
+        q: { type: "string" },
+        days: { type: "integer" },
+      },
+    },
+  ),
+  tool(
+    "list_related_blocked_test_events",
+    "Related qarantine events for one blocked test. Pass projectId, or the project name if the id is unknown, and one of eventId, testId, testcaseId, or fullName. Related events share the testcase id, full name, or short name. Optional q and days filter the related events; days defaults to 180.",
+    {
+      type: "object",
+      properties: {
+        projectId: { type: ["integer", "string"] },
+        name: { type: "string" },
+        eventId: { type: "string" },
+        testId: { type: "string" },
+        testcaseId: { type: "string" },
+        fullName: { type: "string" },
+        q: { type: "string" },
+        days: { type: "integer" },
+      },
+    },
+  ),
 ];
 
 function ok(body: unknown): ApiToolResult {
@@ -296,16 +376,18 @@ async function resolveProject(
   args: Record<string, unknown>,
 ): Promise<Project | null> {
   const projects = await directory.listProjects();
-  const id = readProjectId(args.id);
+  const id = readProjectId(args.projectId) ?? readProjectId(args.id);
   if (id != null) {
     return projects.find((project) => project.id === id) ?? null;
   }
   const name =
     typeof args.name === "string" && args.name.trim()
       ? args.name.trim()
-      : typeof args.id === "string"
-        ? args.id.trim()
-        : "";
+      : typeof args.projectId === "string" && args.projectId.trim()
+        ? args.projectId.trim()
+        : typeof args.id === "string"
+          ? args.id.trim()
+          : "";
   if (!name) {
     return null;
   }
@@ -314,8 +396,70 @@ async function resolveProject(
 }
 
 function missingProject(args: Record<string, unknown>): ApiToolResult {
-  const unnamed = readProjectId(args.id) == null && typeof args.name !== "string" && typeof args.id !== "string";
+  const unnamed =
+    readProjectId(args.projectId) == null &&
+    readProjectId(args.id) == null &&
+    typeof args.name !== "string" &&
+    typeof args.id !== "string" &&
+    typeof args.projectId !== "string";
   return unnamed ? fail(400, "Invalid request") : fail(404, "Project not found");
+}
+
+function testrunListArgs(args: Record<string, unknown>): TestrunListQuery | null {
+  const statuses = Array.isArray(args.statuses)
+    ? parseTestrunStatuses(args.statuses.filter((item): item is string => typeof item === "string").join(","))
+    : parseTestrunStatuses(typeof args.statuses === "string" ? args.statuses : undefined);
+  const parsed = testrunListQuerySchema.safeParse({
+    statuses,
+    branch: typeof args.branch === "string" && args.branch ? args.branch : undefined,
+    commit: typeof args.commit === "string" && args.commit ? args.commit : undefined,
+    environment: typeof args.environment === "string" && args.environment ? args.environment : undefined,
+    tag: typeof args.tag === "string" && args.tag ? args.tag : undefined,
+    skip: typeof args.skip === "number" ? args.skip : args.skip ? Number(args.skip) : 0,
+    limit: typeof args.limit === "number" ? args.limit : args.limit ? Number(args.limit) : testrunListDefaultLimit,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+function readText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function readDays(value: unknown): number {
+  const days = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : defaultHistoryDays;
+  return Number.isInteger(days) && days > 0 ? days : defaultHistoryDays;
+}
+
+function historyEventInDayWindow(date: string, days: number, now = Date.now()): boolean {
+  const time = new Date(date).getTime();
+  if (Number.isNaN(time)) {
+    return false;
+  }
+  return time >= now - days * dayMs && time <= now;
+}
+
+function filterHistory(events: readonly BlockedTestHistoryItem[], q: string, days: number): BlockedTestHistoryItem[] {
+  return events.filter((item) => historyEventInDayWindow(item.date, days) && blockedTestHistoryMatches(item, q));
+}
+
+function relatedSeed(
+  args: Record<string, unknown>,
+  events: readonly BlockedTestHistoryItem[],
+  current: BlockedTest | null,
+): Pick<BlockedTest, "testcaseId" | "fullName" | "shortName"> | null {
+  const eventId = readText(args.eventId);
+  if (eventId) {
+    return events.find((item) => item.id === eventId)?.blockedTest ?? null;
+  }
+  if (current) {
+    return current;
+  }
+  const testcaseId = readText(args.testcaseId);
+  const fullName = readText(args.fullName);
+  if (!testcaseId && !fullName) {
+    return null;
+  }
+  return { testcaseId, fullName, shortName: fullName.split(/[.#/]/).filter(Boolean).at(-1) ?? fullName };
 }
 
 function projectWrite(input: Record<string, unknown>, current?: Project) {
@@ -705,6 +849,71 @@ export class ServiceApi {
         }
         return ok(await this.deps.filters.create({ id: session.userId, name: session.user.displayName }, parsed.data));
       }
+      case "list_testruns": {
+        const current = await this.visibleProject(access, args, (id) => this.deps.testruns.projectExists(id));
+        if ("status" in current) {
+          return current;
+        }
+        const query = testrunListArgs(args);
+        if (!query) {
+          return fail(400, "Invalid request");
+        }
+        const listed = await this.deps.testruns.list(current.id, query);
+        return ok({ testruns: listed.testruns, hasMore: listed.hasMore } satisfies { testruns: Testrun[]; hasMore: boolean });
+      }
+      case "list_blocked_tests": {
+        const current = await this.visibleProject(access, args, (id) => this.deps.blockedTests.projectExists(id));
+        if ("status" in current) {
+          return current;
+        }
+        const parsed = blockedTestListQuerySchema.safeParse({
+          q: readText(args.q),
+          task: readText(args.task),
+          skipTrials: args.skipTrials === true || args.skipTrials === "true",
+        });
+        if (!parsed.success) {
+          return fail(400, "Invalid request");
+        }
+        return ok({
+          tests: await this.deps.blockedTests.list(
+            current.id,
+            parsed.data.skipTrials === true || parsed.data.skipTrials === "true",
+            parsed.data.q,
+            parsed.data.task,
+          ),
+        });
+      }
+      case "list_blocked_test_history": {
+        const current = await this.visibleProject(access, args, (id) => this.deps.blockedTests.projectExists(id));
+        if ("status" in current) {
+          return current;
+        }
+        const events = filterHistory(await this.deps.blockedTests.history(current.id), readText(args.q), readDays(args.days));
+        return ok({ events });
+      }
+      case "list_related_blocked_test_events": {
+        const current = await this.visibleProject(access, args, (id) => this.deps.blockedTests.projectExists(id));
+        if ("status" in current) {
+          return current;
+        }
+        const events = await this.deps.blockedTests.history(current.id);
+        const testId = readText(args.testId);
+        if (testId && !uuidPattern.test(testId)) {
+          return fail(400, "Invalid request");
+        }
+        const eventId = readText(args.eventId);
+        if (eventId && !uuidPattern.test(eventId)) {
+          return fail(400, "Invalid request");
+        }
+        const blocked = testId ? await this.deps.blockedTests.get(current.id, testId) : null;
+        const seed = relatedSeed(args, events, blocked);
+        if (!seed) {
+          return fail(eventId || testId ? 404 : 400, eventId || testId ? "Blocked test not found" : "Invalid request");
+        }
+        return ok({
+          events: filterHistory(relatedBlockedTestEvents(events, seed), readText(args.q), readDays(args.days)),
+        });
+      }
       case "get_search_filter": {
         if (typeof args.id !== "string" || !args.id) {
           return fail(400, "Invalid request");
@@ -724,6 +933,24 @@ export class ServiceApi {
       default:
         return fail(404, "Unknown tool");
     }
+  }
+
+  private async visibleProject(
+    access: OpenSession["user"]["access"],
+    args: Record<string, unknown>,
+    exists: (projectId: number) => Promise<boolean>,
+  ): Promise<Project | ApiToolResult> {
+    const current = await resolveProject(this.deps.directory, args);
+    if (!current) {
+      return missingProject(args);
+    }
+    if (!canViewProject(access, current.id)) {
+      return fail(403, "Project member only");
+    }
+    if (!(await exists(current.id))) {
+      return fail(404, "Project not found");
+    }
+    return current;
   }
 
   private async connected(): Promise<boolean> {

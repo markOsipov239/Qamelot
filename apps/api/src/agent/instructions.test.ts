@@ -32,8 +32,17 @@ test("правила идут в порядке код, глобальные, п
   assert.equal(text.includes("human-readable filter name as the label"), true);
   assert.equal(text.includes("Never invent a filter id such as filter_id_123."), true);
   assert.equal(text.includes("Do not change service data."), false);
+  assert.equal(text.includes("When the user does not name a project and the current view has a project id, use that project."), true);
+  assert.equal(text.includes("Ask which project only when the current view has no project id or the user names a different project."), true);
+  assert.equal(text.includes("When the user asks to find blocked tests, call list_blocked_tests"), true);
+  assert.equal(text.includes("When the user asks about block history, call list_blocked_test_history"), true);
+  assert.equal(text.includes("When the user asks about related block events, call list_related_blocked_test_events"), true);
+  assert.equal(text.includes("When the user asks to find testruns, call list_testruns"), true);
+  assert.equal(text.includes("find logs or blocked tests"), false);
+  assert.equal(text.includes("A successful testrun is FINISHED with failsCount 0."), true);
   assert.ok(globalAt < projectAt && projectAt < userAt && userAt < viewAt);
   assert.equal(text.includes("Role: superadmin"), true);
+  assert.equal(text.includes("Project:"), false);
   assert.deepEqual(prompt[1], { role: "user", content: "hi" });
 });
 
@@ -52,6 +61,20 @@ test("пустые уровни правил не попадают в запро
   assert.equal(text.includes("User rules"), false);
   assert.equal(text.includes("Title: Profile"), true);
   assert.equal(text.includes(crownAgentRules), false);
+});
+
+test("снимок страницы проекта передаёт номер проекта", () => {
+  const text =
+    agentPrompt({
+      globalRules: "",
+      projectRules: "",
+      userRules: "",
+      crown: false,
+      view: { path: "/projects/1/testruns", title: "Testruns", role: "superadmin", projectId: "1" },
+      messages,
+    })[0]?.content ?? "";
+  assert.equal(text.includes("Path: /projects/1/testruns"), true);
+  assert.equal(text.includes("Project: 1"), true);
 });
 
 test("корона добавляет захардкоженное обращение после границ и до глобальных правил", () => {

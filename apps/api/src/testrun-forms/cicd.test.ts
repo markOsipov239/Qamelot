@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listCicdBranches, startCicdJob, type HttpSend } from "./cicd.js";
+import { cancelCicdJob, listCicdBranches, startCicdJob, type HttpSend } from "./cicd.js";
 
 test("GitLab branches are read from paged repository replies", async () => {
   const urls: string[] = [];
@@ -28,7 +28,7 @@ test("starting a GitLab pipeline sends the branch and form params", async () => 
     calls.push({ url, body: init.body ?? "" });
     return { ok: true, status: 201, body: "{}" };
   };
-  await startCicdJob(
+  const jobId = await startCicdJob(
     {
       system: "gitlab",
       config: { baseUrl: "https://gitlab.example" },
@@ -39,6 +39,7 @@ test("starting a GitLab pipeline sends the branch and form params", async () => 
     { TEST_RUN_ID: "run-1", SUITE: "smoke" },
     http,
   );
+  assert.equal(jobId, null);
   assert.equal(calls[0]?.url, "https://gitlab.example/api/v4/projects/12/pipeline");
   assert.deepEqual(JSON.parse(calls[0]?.body ?? ""), {
     ref: "dev",
@@ -65,4 +66,37 @@ test("a failed CI start becomes the error message", async () => {
       ),
     /workflow_dispatch/,
   );
+});
+
+test("starting a GitLab pipeline returns the pipeline id", async () => {
+  const jobId = await startCicdJob(
+    {
+      system: "gitlab",
+      config: { baseUrl: "https://gitlab.example" },
+      secrets: { token: "token" },
+      project: { projectId: "12" },
+    },
+    "dev",
+    { TEST_RUN_ID: "6617800000123" },
+    async () => ({ ok: true, status: 201, body: JSON.stringify({ id: 88 }) }),
+  );
+  assert.equal(jobId, "88");
+});
+
+test("canceling a GitLab pipeline posts to the pipeline cancel endpoint", async () => {
+  const calls: string[] = [];
+  await cancelCicdJob(
+    {
+      system: "gitlab",
+      config: { baseUrl: "https://gitlab.example" },
+      secrets: { token: "token" },
+      project: { projectId: "12" },
+    },
+    "88",
+    async (url) => {
+      calls.push(url);
+      return { ok: true, status: 200, body: "{}" };
+    },
+  );
+  assert.equal(calls[0], "https://gitlab.example/api/v4/projects/12/pipelines/88/cancel");
 });

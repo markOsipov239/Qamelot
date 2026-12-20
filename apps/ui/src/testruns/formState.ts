@@ -44,6 +44,20 @@ export function startStateFromDraft(draft: TestrunFormDraft): { branch: string; 
   return { branch: draft.defaultBranch, fields: startFieldsFromForm(draft.params) };
 }
 
+export function startStateFromRun(
+  form: TestrunForm,
+  run: { branch: string; params: readonly { name: string; value: string }[] },
+): { branch: string; fields: TestrunStartField[] } {
+  const values = new Map(run.params.map((param) => [param.name, param.value]));
+  return {
+    branch: run.branch || form.defaultBranch,
+    fields: startFieldsFromForm(form.params).map((field) => ({
+      ...field,
+      value: values.get(field.name) ?? field.value,
+    })),
+  };
+}
+
 export function addDraftParam(params: readonly TestrunFormParam[]): TestrunFormParam[] {
   return [...params, emptyTestrunFormParam()];
 }

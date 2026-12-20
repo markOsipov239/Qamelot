@@ -300,6 +300,34 @@ const migrations = [
       )`,
     ],
   },
+  {
+    id: "013_testruns",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS testruns (
+        id text PRIMARY KEY,
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        status text NOT NULL CHECK (status IN ('CREATED', 'PROCESSING', 'FINISHED', 'CANCELED', 'ERROR')),
+        branch text NOT NULL DEFAULT '',
+        commit text NOT NULL DEFAULT '',
+        environment text NOT NULL DEFAULT '',
+        retries integer NOT NULL DEFAULT 1,
+        parallel_threads integer NOT NULL DEFAULT 1,
+        params jsonb NOT NULL,
+        tags jsonb NOT NULL,
+        runners jsonb NOT NULL,
+        tests_count integer NOT NULL DEFAULT 0,
+        success_count integer NOT NULL DEFAULT 0,
+        fails_count integer NOT NULL DEFAULT 0,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        started_at timestamptz,
+        ended_at timestamptz,
+        duration_ms integer,
+        cicd_job_id text
+      )`,
+      `CREATE INDEX IF NOT EXISTS testruns_project_id_id
+        ON testruns (project_id, id DESC)`,
+    ],
+  },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

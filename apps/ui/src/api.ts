@@ -62,11 +62,17 @@ import {
   testrunFormPresetListSchema,
   testrunFormPresetSchema,
   testrunFormSchema,
+  testrunListSchema,
+  testrunListSearch,
+  testrunSchema,
   testrunStartResultSchema,
+  type Testrun,
   type TestrunForm,
   type TestrunFormPreset,
   type TestrunFormPresetWrite,
   type TestrunFormWrite,
+  type TestrunList,
+  type TestrunListQuery,
   type TestrunStartResult,
   type TestrunStartWrite,
 } from "@qamelot/contracts";
@@ -705,4 +711,27 @@ export async function startTestrun(projectId: number, input: TestrunStartWrite):
     throw new Error(await readError(response, "Could not start the testrun"));
   }
   return testrunStartResultSchema.parse(await response.json());
+}
+
+export async function fetchTestruns(projectId: number, query: TestrunListQuery): Promise<TestrunList> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns?${testrunListSearch(query)}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load testruns"));
+  }
+  return testrunListSchema.parse(await response.json());
+}
+
+export async function cancelTestrun(projectId: number, testRunId: string): Promise<Testrun> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/cancel`, { method: "POST" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not cancel the testrun"));
+  }
+  return testrunSchema.parse(await response.json());
+}
+
+export async function deleteTestrun(projectId: number, testRunId: string): Promise<void> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}`, { method: "DELETE" });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not delete the testrun"));
+  }
 }

@@ -22,6 +22,8 @@ import { SearchFilterController } from "./search/search-filter.controller.js";
 import { SearchFilterStore } from "./search/search-filter.store.js";
 import { TestrunFormsController } from "./testrun-forms/testrun-forms.controller.js";
 import { TestrunFormsStore } from "./testrun-forms/testrun-forms.store.js";
+import { TestrunsController } from "./testruns/testruns.controller.js";
+import { TestrunsStore } from "./testruns/testruns.store.js";
 
 @Module({})
 export class AppModule {
@@ -38,11 +40,12 @@ export class AppModule {
     const integrations = new IntegrationsStore(db);
     const blockedTests = new BlockedTestsStore(db);
     const testrunForms = new TestrunFormsStore(db);
+    const testruns = new TestrunsStore(db);
     return {
       module: AppModule,
       imports: [
         AuthModule.register(auth, directory),
-        AgentModule.register(db, auth, endpoint, pool, databaseUrl, logs, filters),
+        AgentModule.register(db, auth, endpoint, pool, databaseUrl, logs, filters, testruns, blockedTests),
       ],
       controllers: [
         HealthController,
@@ -52,6 +55,7 @@ export class AppModule {
         IntegrationsController,
         BlockedTestsController,
         TestrunFormsController,
+        TestrunsController,
       ],
       providers: [
         { provide: AuthService, useValue: auth },
@@ -60,6 +64,7 @@ export class AppModule {
         { provide: IntegrationsStore, useValue: integrations },
         { provide: BlockedTestsStore, useValue: blockedTests },
         { provide: TestrunFormsStore, useValue: testrunForms },
+        { provide: TestrunsStore, useValue: testruns },
         { provide: "PG_POOL", useValue: pool },
         { provide: "DATABASE_URL", useValue: databaseUrl },
         { provide: DatabaseBrowser, useValue: new DatabaseBrowser(pool) },

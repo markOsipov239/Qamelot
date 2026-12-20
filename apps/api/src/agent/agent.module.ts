@@ -6,7 +6,9 @@ import { AuthService } from "../auth/auth.service.js";
 import type { AppDatabase } from "../db/database.js";
 import { DirectoryStore } from "../directory/directory.store.js";
 import { LogFile } from "../logs/log-file.js";
+import { BlockedTestsStore } from "../blocked-tests/blocked-tests.store.js";
 import { SearchFilterStore } from "../search/search-filter.store.js";
+import { TestrunsStore } from "../testruns/testruns.store.js";
 import { AgentController } from "./agent.controller.js";
 import { AgentService, type AgentApiTools } from "./agent.service.js";
 import type { LlmEndpoint } from "./chat-client.js";
@@ -24,6 +26,8 @@ export class AgentModule {
     databaseUrl: string,
     logs: LogFile,
     filters: SearchFilterStore,
+    testruns: TestrunsStore,
+    blockedTests: BlockedTestsStore,
   ): DynamicModule {
     const directory = new DirectoryStore(db);
     let api: ServiceApi | undefined;
@@ -53,7 +57,7 @@ export class AgentModule {
         void logs.append("info", `Agent tool ${name} ${status}`);
       },
     );
-    api = new ServiceApi({ auth, directory, agent, pool, databaseUrl, logs, filters });
+    api = new ServiceApi({ auth, directory, agent, pool, databaseUrl, logs, filters, testruns, blockedTests });
     return {
       module: AgentModule,
       controllers: [AgentController],

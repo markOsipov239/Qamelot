@@ -10,6 +10,7 @@ import {
   setStartFieldValue,
   splitTestrunFormPresets,
   startStateFromDraft,
+  startStateFromRun,
   updateDraftParam,
 } from "./formState.ts";
 
@@ -99,6 +100,15 @@ test("the preset filter matches personal and public names", () => {
     groups.public.map((item) => item.name),
     ["Public smoke"],
   );
+});
+
+test("rerun fills the start form from the previous branch and params", () => {
+  const next = startStateFromRun(
+    { defaultBranch: "dev", params: [suite], saved: true },
+    { branch: "feat", params: [{ name: "SUITE", value: "nightly" }] },
+  );
+  assert.equal(next.branch, "feat");
+  assert.equal(next.fields[0]?.value, "nightly");
 });
 
 function preset(name: string, visibility: "public" | "personal", favorite: boolean): TestrunFormPreset {

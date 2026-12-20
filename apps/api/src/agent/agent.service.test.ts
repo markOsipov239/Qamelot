@@ -128,6 +128,7 @@ test("чат отправляет правила, снимок страницы 
   assert.equal(seen[0]?.model, "qwen2.5:14b");
   assert.ok(text.startsWith(hardcodedAgentRules));
   assert.ok(crownAt > 0 && crownAt < globalAt && globalAt < projectAt && projectAt < userAt && userAt < viewAt);
+  assert.equal(text.includes("Project: p1"), true);
   assert.deepEqual(seen[0]?.messages.at(-1), { role: "user", content: "ping" });
 });
 

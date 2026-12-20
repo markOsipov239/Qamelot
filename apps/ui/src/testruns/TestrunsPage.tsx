@@ -1,6 +1,6 @@
 import { Button, Stack, Typography } from "@mui/material";
 import { Play, Settings } from "lucide-react";
-import { canActInProject, canAdminProject, canViewProject } from "@qamelot/contracts";
+import { canActInProject, canAdminProject, canViewProject, type Testrun } from "@qamelot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -24,6 +24,7 @@ import type { AppUser } from "../user/user";
 import { ConfigureTestrunFormDialog } from "./ConfigureTestrunFormDialog";
 import type { TestrunFormDraft } from "./formState";
 import { StartTestrunDialog } from "./StartTestrunDialog";
+import { TestrunList } from "./TestrunList";
 
 export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: number }) {
   const queryClient = useQueryClient();
@@ -32,6 +33,7 @@ export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: nu
   const [configuring, setConfiguring] = useState(false);
   const [configurePresetId, setConfigurePresetId] = useState<string | null>(null);
   const [configureError, setConfigureError] = useState<string | null>(null);
+  const [rerunSeed, setRerunSeed] = useState<{ branch: string; params: { name: string; value: string }[] } | null>(null);
 
   const projects = useQuery({ queryKey: ["projects"], queryFn: fetchProjects, retry: false });
   const form = useQuery({
@@ -70,12 +72,15 @@ export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: nu
 
   const start = useMutation({
     mutationFn: (input: { branch: string; params: { name: string; value: string }[] }) => startTestrun(projectId, input),
-    onSuccess: () => {
+    onSuccess: async () => {
       showAlert("New testrun has started", "success");
       setStarting(false);
+      setRerunSeed(null);
+      await queryClient.invalidateQueries({ queryKey: ["testruns", projectId] });
     },
-    onError: () => {
+    onError: async () => {
       showAlert("Failed to start new testrun", "error");
+      await queryClient.invalidateQueries({ queryKey: ["testruns", projectId] });
     },
   });
 
@@ -164,6 +169,7 @@ export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: nu
               variant="contained"
               startIcon={<Play size={16} aria-hidden />}
               onClick={() => {
+                setRerunSeed(null);
                 setStarting(true);
               }}
             >
@@ -185,7 +191,11 @@ export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: nu
           canStart={canStart}
           canConfigure={canConfigure}
           pending={start.isPending}
-          onClose={() => setStarting(false)}
+          seed={rerunSeed}
+          onClose={() => {
+            setStarting(false);
+            setRerunSeed(null);
+          }}
           onConfigure={(source) => {
             setConfigureError(null);
             setConfigurePresetId(source.kind === "preset" ? source.preset.id : null);
@@ -196,6 +206,15 @@ export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: nu
           onStart={(input) => start.mutate(input)}
         />
       ) : null}
+      <TestrunList
+        projectId={projectId}
+        canAct={canStart}
+        canDelete={canAdmin}
+        onRerun={(run: Testrun) => {
+          setRerunSeed({ branch: run.branch, params: run.params });
+          setStarting(true);
+        }}
+      />
       {form.data ? (
         <ConfigureTestrunFormDialog
           open={configuring}
