@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Dialog,
   DialogActions,
@@ -12,12 +13,13 @@ import { useEffect, useState } from "react";
 
 import {
   startPayloadFromFields,
+  testrunParamValueLimit,
   type TestrunForm,
   type TestrunFormPreset,
   type TestrunStartField,
 } from "@qamelot/contracts";
 
-import { draftFromForm, draftFromPreset, setStartFieldValue, startStateFromDraft, startStateFromRun } from "./formState";
+import { draftFromForm, draftFromPreset, setStartFieldValue, startStateFromDraft, startStateFromRun, withSelectedTests } from "./formState";
 import { PresetList } from "./PresetList";
 import { TestrunFormFields } from "./TestrunFormFields";
 import { testrunDialogPaperSx, testrunStartDialogMaxWidth } from "./testrunUi";
@@ -32,6 +34,7 @@ export function StartTestrunDialog({
   canConfigure,
   pending,
   seed,
+  selectedTests,
   onClose,
   onConfigure,
   onToggleFavorite,
@@ -46,6 +49,7 @@ export function StartTestrunDialog({
   canConfigure: boolean;
   pending: boolean;
   seed?: { branch: string; params: { name: string; value: string }[] } | null;
+  selectedTests?: readonly string[];
   onClose: () => void;
   onConfigure: (source: { kind: "default" } | { kind: "preset"; preset: TestrunFormPreset }) => void;
   onToggleFavorite: (preset: TestrunFormPreset) => void;
@@ -54,6 +58,7 @@ export function StartTestrunDialog({
   const [selectedId, setSelectedId] = useState<"default" | string>("default");
   const [branch, setBranch] = useState(form.defaultBranch);
   const [fields, setFields] = useState<TestrunStartField[]>(() => startStateFromDraft(draftFromForm(form)).fields);
+  const configuredTestList = form.params.find((field) => field.role === "testList" && !field.muted);
 
   useEffect(() => {
     if (!open) {
@@ -62,24 +67,28 @@ export function StartTestrunDialog({
     setSelectedId("default");
     const next = seed ? startStateFromRun(form, seed) : startStateFromDraft(draftFromForm(form));
     setBranch(next.branch);
-    setFields(next.fields);
-  }, [open, seed]);
+    setFields(withSelectedTests(next.fields, selectedTests, configuredTestList));
+  }, [open, seed, selectedTests]);
 
   function applyDefault() {
     setSelectedId("default");
     const next = startStateFromDraft(draftFromForm(form));
     setBranch(next.branch);
-    setFields(next.fields);
+    setFields(withSelectedTests(next.fields, selectedTests, configuredTestList));
   }
 
   function applyPreset(preset: TestrunFormPreset) {
     setSelectedId(preset.id);
     const next = startStateFromDraft(draftFromPreset(preset));
     setBranch(next.branch);
-    setFields(next.fields);
+    setFields(withSelectedTests(next.fields, selectedTests, configuredTestList));
   }
 
   const selectedPreset = presets.find((preset) => preset.id === selectedId);
+  const testListIndex = fields.findIndex((field) => field.name === configuredTestList?.name);
+  const hasTestList = testListIndex >= 0;
+  const selectionTooLong = Boolean(selectedTests?.length && (fields[testListIndex]?.value.length ?? 0) > testrunParamValueLimit);
+  const selectionInvalid = Boolean(selectedTests?.length && (!hasTestList || selectionTooLong));
 
   return (
     <Dialog
@@ -109,6 +118,10 @@ export function StartTestrunDialog({
             onToggleFavorite={onToggleFavorite}
           />
           <Stack spacing={2} sx={{ flex: 1, minWidth: 0, overflowY: "auto", pt: 0.5, pr: 0.5 }}>
+            {selectedTests?.length ? <Alert severity={selectionInvalid ? "warning" : "info"}>
+              {selectionTooLong ? "Selected tests exceed the test list field limit." : !hasTestList
+                ? "Configure an editable Test list parameter to start selected tests." : `${selectedTests.length} selected tests`}
+            </Alert> : null}
             <Typography color="text.secondary">
               {selectedId === "default" ? "Default project form" : selectedPreset?.name}
             </Typography>
@@ -116,6 +129,7 @@ export function StartTestrunDialog({
               branch={branch}
               branches={branches}
               fields={fields}
+              selectedTestListIndex={selectedTests?.length ? testListIndex : undefined}
               blockedNames={blockedNames}
               disabled={!canStart || pending}
               onBranchChange={setBranch}
@@ -142,7 +156,7 @@ export function StartTestrunDialog({
         <Button
           variant="contained"
           startIcon={<Play size={16} aria-hidden />}
-          disabled={!canStart || pending || !branch.trim()}
+          disabled={!canStart || pending || !branch.trim() || selectionInvalid}
           onClick={() => onStart({ branch: branch.trim(), params: startPayloadFromFields(fields) })}
         >
           Start

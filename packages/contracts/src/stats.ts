@@ -59,8 +59,29 @@ export const testHistoryItemSchema = z.object({
 
 export const testHistorySchema = z.object({
   fullName: z.string(),
+  testcaseId: z.string(),
+  summary: z.object({
+    runs: z.number().int().nonnegative(),
+    successRate: z.number(),
+    avgAttempts: z.number(),
+    avgDurationMs: z.number(),
+    lastRunAt: z.string().nullable(),
+    lastSuccessAt: z.string().nullable(),
+  }),
+  branches: z.array(z.string()),
+  environments: z.array(z.string()),
+  hasMore: z.boolean(),
   items: z.array(testHistoryItemSchema),
 });
+
+export const testHistoryQuerySchema = z.object({
+  branch: z.string().trim().max(200).default(""),
+  environment: z.string().trim().max(200).default(""),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+  skip: z.number().int().nonnegative().default(0),
+  limit: z.number().int().positive().max(200).default(100),
+}).refine((q) => !q.from || !q.to || Date.parse(q.from) < Date.parse(q.to));
 
 export const timelineAttemptSchema = z.object({
   resultId: z.string().uuid(),
@@ -91,4 +112,5 @@ export type TestStatsQuery = z.infer<typeof testStatsQuerySchema>;
 export type TestStatsRow = z.infer<typeof testStatsRowSchema>;
 export type TestStats = z.infer<typeof testStatsSchema>;
 export type TestHistory = z.infer<typeof testHistorySchema>;
+export type TestHistoryQuery = z.infer<typeof testHistoryQuerySchema>;
 export type TestrunTimeline = z.infer<typeof testrunTimelineSchema>;

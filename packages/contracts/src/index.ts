@@ -227,6 +227,7 @@ export {
   testrunFormSchema,
   testrunFormWriteSchema,
   testrunParamRoles,
+  testrunParamValueLimit,
   testrunParamTypes,
   testrunPresetNameLimit,
   testrunStartResultSchema,
@@ -309,11 +310,13 @@ export {
 } from "./runner.js";
 export {
   testHistorySchema,
+  testHistoryQuerySchema,
   testStatsQuerySchema,
   testStatsSchema,
   testStatsSortFields,
   testrunTimelineSchema,
   type TestHistory,
+  type TestHistoryQuery,
   type TestStats,
   type TestStatsQuery,
   type TestStatsRow,

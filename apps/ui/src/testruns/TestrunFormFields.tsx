@@ -29,6 +29,7 @@ export function TestrunFormFields({
   branch,
   branches,
   fields,
+  selectedTestListIndex,
   blockedNames,
   disabled,
   onBranchChange,
@@ -37,6 +38,7 @@ export function TestrunFormFields({
   branch: string;
   branches: string[];
   fields: TestrunStartField[];
+  selectedTestListIndex?: number;
   blockedNames: string[];
   disabled?: boolean;
   onBranchChange: (branch: string) => void;
@@ -82,6 +84,7 @@ export function TestrunFormFields({
         >
           <StartFieldControl
             field={field}
+            showSelectedTests={index === selectedTestListIndex}
             disabled={disabled}
             onChange={(value) => onFieldChange(index, value)}
           />
@@ -141,14 +144,20 @@ function FieldRow({
 
 function StartFieldControl({
   field,
+  showSelectedTests,
   disabled,
   onChange,
 }: {
   field: TestrunStartField;
+  showSelectedTests?: boolean;
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const locked = disabled || field.readOnly;
+  if (showSelectedTests) {
+    return <TextField size="small" value={field.value} disabled={locked} onChange={(event) => onChange(event.target.value)}
+      multiline minRows={Math.min(8, Math.max(2, field.value.split("\n").length))} fullWidth sx={testrunTextareaSx} />;
+  }
   if (field.readOnly && (field.type === "select" || field.type === "multiSelect" || field.type === "boolean")) {
     return <TextField size="small" value={field.value} disabled fullWidth />;
   }

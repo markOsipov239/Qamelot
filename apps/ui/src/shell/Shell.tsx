@@ -1,5 +1,5 @@
 import { Box, Typography } from "@mui/material";
-import { canOpenAdmin } from "@qamelot/contracts";
+import { canActInProject, canOpenAdmin } from "@qamelot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
@@ -20,6 +20,8 @@ import { TestrunTimelinePage } from "../results/TestrunTimelinePage";
 import { StatsPage } from "../stats/StatsPage";
 import { TestcasesPage } from "../testcases/TestcasesPage";
 import { TestrunsPage } from "../testruns/TestrunsPage";
+import { TestBasketProvider } from "../testruns/TestBasket";
+import { TestBasketPanel } from "../testruns/TestBasketPanel";
 import { QarantineHistoryEventPage } from "../qarantine/QarantineHistoryEventPage";
 import { QarantineHistoryPage } from "../qarantine/QarantineHistoryPage";
 import { QarantinePage } from "../qarantine/QarantinePage";
@@ -68,6 +70,10 @@ import { useChat } from "./useChat";
 import { usePath } from "./usePath";
 
 export function Shell({ user }: { user: AppUser }) {
+  return <TestBasketProvider key={user.id} userId={user.id}><ShellContent user={user} /></TestBasketProvider>;
+}
+
+function ShellContent({ user }: { user: AppUser }) {
   const { path, search, navigate } = usePath();
   const agent = useQuery({ queryKey: ["agent"], queryFn: fetchAgent, retry: false });
   const [navMode, setNavMode] = useState<NavMode>(() =>
@@ -84,6 +90,7 @@ export function Shell({ user }: { user: AppUser }) {
   const page = pageForPath(path);
   const conversation = useChat(chatView(path, page), crown, user.id);
   const chat = chatPresentation(agent.data?.configured === true, chatMode);
+  const projectId = projectIdFromPath(path);
 
   function changeNav(mode: NavMode) {
     localStorage.setItem(storageKeys.nav, mode);
@@ -156,6 +163,7 @@ export function Shell({ user }: { user: AppUser }) {
         ) : null}
         {chat.reveal ? <ChatReveal onOpen={() => changeChat(chatModeAfterReveal(chatRestore))} /> : null}
       </Box>
+      {projectId && canActInProject(user.access, projectId) ? <TestBasketPanel projectId={projectId} onNavigate={navigate} /> : null}
     </Box>
   );
 }

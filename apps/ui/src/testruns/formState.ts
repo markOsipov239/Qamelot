@@ -78,6 +78,15 @@ export function setStartFieldValue(fields: readonly TestrunStartField[], index: 
   return fields.map((field, current) => (current === index ? { ...field, value } : field));
 }
 
+export function withSelectedTests(fields: TestrunStartField[], tests: readonly string[] | undefined, configured: TestrunFormParam | undefined): TestrunStartField[] {
+  if (!tests?.length) return fields;
+  if (!configured || configured.muted || configured.role !== "testList") return fields;
+  const index = fields.findIndex((field) => field.name === configured.name);
+  const value = tests.join("\n");
+  if (index < 0) return [...fields, { ...configured, value }];
+  return fields.map((field, i) => i === index ? { ...field, role: "testList", value } : field);
+}
+
 export function draftsEqual(left: TestrunFormDraft, right: TestrunFormDraft): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }

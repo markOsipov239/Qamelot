@@ -66,6 +66,7 @@ export function TestrunCard({
   onRerun,
   onCancel,
   onDelete,
+  overview = false,
 }: {
   run: Testrun;
   filter: TestrunFilter;
@@ -76,6 +77,7 @@ export function TestrunCard({
   onRerun: (run: Testrun) => void;
   onCancel: (run: Testrun) => void;
   onDelete: (run: Testrun) => void;
+  overview?: boolean;
 }) {
   const timing = testrunCardTiming(run);
   const progress = testrunCardProgress(run);
@@ -97,8 +99,9 @@ export function TestrunCard({
               <Box
                 component="button"
                 type="button"
+                disabled={overview}
                 aria-label={testrunStatusLabel(run.status)}
-                onClick={() => onFilter(toggleTestrunStatus(filter, run.status))}
+                onClick={overview ? undefined : () => onFilter(toggleTestrunStatus(filter, run.status))}
                 sx={{
                   display: "grid",
                   placeItems: "center",
@@ -110,15 +113,17 @@ export function TestrunCard({
                   borderRadius: "50%",
                   bgcolor: "transparent",
                   color: statusColor[run.status],
-                  cursor: "pointer",
+                  cursor: overview ? "default" : "pointer",
                 }}
               >
                 <StatusMark status={run.status} />
               </Box>
             </Tooltip>
             <Typography
-              onClick={() => onOpen(run)}
-              sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, letterSpacing: 0.2, cursor: "pointer" }}
+              component={overview ? "h1" : "span"}
+              variant={overview ? "h5" : "body1"}
+              onClick={overview ? undefined : () => onOpen(run)}
+              sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, letterSpacing: 0.2, cursor: overview ? "default" : "pointer" }}
             >
               {run.id}
             </Typography>
@@ -130,7 +135,7 @@ export function TestrunCard({
                 size="small"
                 icon={<Tag size={12} aria-hidden />}
                 label={tag}
-                onClick={() => onFilter(toggleTestrunField(filter, "tag", tag))}
+                onClick={overview ? undefined : () => onFilter(toggleTestrunField(filter, "tag", tag))}
                 variant={filter.tag === tag ? "filled" : "outlined"}
                 sx={{ height: 22 }}
               />
@@ -218,14 +223,14 @@ export function TestrunCard({
               icon={<GitFork size={14} aria-hidden />}
               value={environment.branch}
               active={filter.branch === run.branch && Boolean(run.branch)}
-              onClick={() => run.branch && onFilter(toggleTestrunField(filter, "branch", run.branch))}
+              onClick={overview ? undefined : () => run.branch && onFilter(toggleTestrunField(filter, "branch", run.branch))}
             />
             <EnvValue
               title="Commit"
               icon={<GitCommit size={14} aria-hidden />}
               value={environment.commit}
               active={filter.commit === run.commit && Boolean(run.commit)}
-              onClick={() => run.commit && onFilter(toggleTestrunField(filter, "commit", run.commit))}
+              onClick={overview ? undefined : () => run.commit && onFilter(toggleTestrunField(filter, "commit", run.commit))}
             />
             <EnvValue title="Runners" icon={<Monitor size={14} aria-hidden />} value={String(environment.runners)} />
             <EnvValue title="Threads" icon={<Workflow size={14} aria-hidden />} value={String(environment.threads)} />
@@ -235,7 +240,7 @@ export function TestrunCard({
               icon={<Globe size={14} aria-hidden />}
               value={environment.environment}
               active={filter.environment === run.environment && Boolean(run.environment)}
-              onClick={() => run.environment && onFilter(toggleTestrunField(filter, "environment", run.environment))}
+              onClick={overview ? undefined : () => run.environment && onFilter(toggleTestrunField(filter, "environment", run.environment))}
             />
           </Stack>
           <Box data-testrun-slot="5" sx={rightFlexSlotSx} />

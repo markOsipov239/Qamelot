@@ -7,6 +7,7 @@ import { useState } from "react";
 import { blockTest, unblockTest } from "../api";
 import { ConfirmDeleteDialog } from "../confirm/ConfirmDeleteDialog";
 import { statsHistoryHref } from "../stats/statsView";
+import { TestBasketToggle } from "../testruns/TestBasketToggle";
 import { ResultBlockDialog } from "./ResultBlockDialog";
 import { ResultLockIcon } from "./ResultLockIcon";
 import { ResultResolutionLabel } from "./ResultResolutionLabel";
@@ -82,6 +83,7 @@ export function ResultHeader({
           />
         </Stack>
         <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap" sx={{ flexShrink: 0 }}>
+          {canAct ? <TestBasketToggle projectId={projectId} fullName={detail.fullName} /> : null}
           {resultShowsReview(detail.status) ? (
             <TextField
               select

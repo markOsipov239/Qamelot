@@ -84,6 +84,7 @@ import {
   type Testcase,
   type TestcaseWrite,
   type TestHistory,
+  type TestHistoryQuery,
   type TestResult,
   type TestResultDetail,
   type TestResultFacets,
@@ -854,8 +855,10 @@ export async function fetchTestStats(projectId: number, search = "", options: {
   return testStatsSchema.parse(await response.json());
 }
 
-export async function fetchTestHistory(projectId: number, fullName: string): Promise<TestHistory> {
-  const response = await fetch(`/api/v1/projects/${projectId}/stats/history?fullName=${encodeURIComponent(fullName)}`);
+export async function fetchTestHistory(projectId: number, testId: string, query: Partial<TestHistoryQuery> = {}): Promise<TestHistory> {
+  const params = new URLSearchParams({ testId });
+  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== "") params.set(key, String(value));
+  const response = await fetch(`/api/v1/projects/${projectId}/stats/history?${params}`);
   if (!response.ok) {
     throw new Error(await readError(response, "Could not load test history"));
   }

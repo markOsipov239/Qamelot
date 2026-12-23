@@ -20,6 +20,7 @@ import {
   type RunnerResultWrite,
   type RunnerStartWrite,
   type TestHistory,
+  type TestHistoryQuery,
   groupRunnerThreads,
   resultMatchesBlockedQuery,
   type TestResult,
@@ -592,8 +593,25 @@ export class ResultsStore {
     };
   }
 
-  async history(projectId: number, fullName: string): Promise<TestHistory> {
-    const rows = await this.pool.query<{
+  async history(projectId: number, testId: string, query: TestHistoryQuery): Promise<TestHistory | null> {
+    const identity = await this.pool.query<{ full_name: string; testcase_id: string }>(
+      `SELECT full_name, testcase_id FROM test_results
+        WHERE project_id = $1 AND (full_name = $2 OR testcase_id = $2)
+        ORDER BY (full_name = $2) DESC, ended_at DESC NULLS LAST, id DESC LIMIT 1`, [projectId, testId],
+    );
+    const test = identity.rows[0];
+    if (!test) return null;
+    const matching = `FROM test_results result JOIN testruns run ON run.id = result.test_run_id
+      WHERE result.project_id = $1 AND result.full_name = $2
+        AND run.status IN ('FINISHED', 'ERROR', 'CANCELED')
+        AND result.status IN ('SUCCESS', 'FAILURE', 'SKIPPED')`;
+    const filtered = `${matching}
+      AND ($3 = '' OR run.branch = $3) AND ($4 = '' OR run.environment = $4)
+      AND ($5::timestamptz IS NULL OR COALESCE(run.started_at, run.created_at) >= $5::timestamptz)
+      AND ($6::timestamptz IS NULL OR COALESCE(run.started_at, run.created_at) < $6::timestamptz)`;
+    const params = [projectId, test.full_name, query.branch, query.environment, query.from ?? null, query.to ?? null];
+    const [rows, summary, facets] = await Promise.all([
+      this.pool.query<{
       test_run_id: string;
       id: string;
       status: string;
@@ -603,19 +621,30 @@ export class ResultsStore {
       ended_at: Date | null;
       branch: string;
       environment: string;
-    }>(
-      `SELECT result.test_run_id, result.id, result.status, result.attempts, result.duration_ms, result.message,
-              result.ended_at, run.branch, run.environment
-         FROM test_results result
-         JOIN testruns run ON run.id = result.test_run_id
-        WHERE result.project_id = $1 AND result.full_name = $2
-        ORDER BY run.id DESC
-        LIMIT 100`,
-      [projectId, fullName],
-    );
+      }>(`SELECT result.test_run_id, result.id, result.status, result.attempts, result.duration_ms, result.message,
+                result.ended_at, run.branch, run.environment ${filtered}
+          ORDER BY result.ended_at DESC NULLS LAST, result.id DESC LIMIT $7 OFFSET $8`, [...params, query.limit + 1, query.skip]),
+      this.pool.query<{ runs: number; success_rate: number; avg_attempts: number; avg_duration: number; last_run: Date | null; last_success: Date | null }>(
+        `SELECT count(*)::int AS runs,
+          COALESCE(avg(CASE WHEN result.status IN ('SUCCESS', 'SKIPPED') THEN 1.0 ELSE 0.0 END), 0)::float8 AS success_rate,
+          COALESCE(avg(result.attempts), 0)::float8 AS avg_attempts,
+          COALESCE(avg(COALESCE(result.duration_ms, 0)), 0)::float8 AS avg_duration,
+          max(result.ended_at) AS last_run,
+          max(result.ended_at) FILTER (WHERE result.status IN ('SUCCESS', 'SKIPPED')) AS last_success ${filtered}`, params),
+      this.pool.query<{ branch: string; environment: string }>(`SELECT DISTINCT run.branch, run.environment ${matching}`, [projectId, test.full_name]),
+    ]);
+    const totals = summary.rows[0]!;
     return {
-      fullName,
-      items: rows.rows.map((row) => ({
+      fullName: test.full_name,
+      testcaseId: test.testcase_id,
+      summary: {
+        runs: totals.runs, successRate: totals.success_rate, avgAttempts: totals.avg_attempts, avgDurationMs: totals.avg_duration,
+        lastRunAt: totals.last_run?.toISOString() ?? null, lastSuccessAt: totals.last_success?.toISOString() ?? null,
+      },
+      branches: [...new Set(facets.rows.map((row) => row.branch).filter(Boolean))].sort(),
+      environments: [...new Set(facets.rows.map((row) => row.environment).filter(Boolean))].sort(),
+      hasMore: rows.rows.length > query.limit,
+      items: rows.rows.slice(0, query.limit).map((row) => ({
         testRunId: row.test_run_id,
         resultId: row.id,
         status: row.status,

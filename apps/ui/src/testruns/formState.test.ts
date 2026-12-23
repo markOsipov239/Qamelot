@@ -12,6 +12,7 @@ import {
   startStateFromDraft,
   startStateFromRun,
   updateDraftParam,
+  withSelectedTests,
 } from "./formState.ts";
 
 const suite: TestrunFormParam = {
@@ -24,6 +25,16 @@ const suite: TestrunFormParam = {
   readOnly: false,
   muted: false,
 };
+
+test("selected tests populate only the editable test list field", () => {
+  const fields = startStateFromDraft({ defaultBranch: "main", params: [suite, { ...suite, name: "TESTS", role: "testList" }] }).fields;
+  const configured = { ...suite, name: "TESTS", role: "testList" as const };
+  const selected = withSelectedTests(fields, ["a::test", "b::test"], configured);
+  assert.equal(selected[0].value, "smoke");
+  assert.equal(selected[1].value, "a::test\nb::test");
+  assert.equal(fields[1].value, "smoke");
+  assert.equal(withSelectedTests([fields[0]], ["a::test"], configured)[1].value, "a::test");
+});
 
 test("the start form takes default values and skips muted params", () => {
   const started = startStateFromDraft(

@@ -1,10 +1,10 @@
-import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Box, Button, Stack, Typography } from "@mui/material";
 import { ChartGantt, ChevronLeft } from "lucide-react";
 import {
   canActInProject,
+  canAdminProject,
   canViewProject,
-  formatTestrunDuration,
-  testrunStatusLabels,
+  emptyTestrunFilter,
   type TestResultListMode,
   type TestResultListQuery,
 } from "@qamelot/contracts";
@@ -13,6 +13,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   addTestResultComment,
+  cancelTestrun,
+  deleteTestrun,
   fetchBlockedTests,
   fetchProjects,
   fetchTestrun,
@@ -22,14 +24,15 @@ import {
   saveTestResultReview,
 } from "../api";
 import { DataError } from "../DataError";
-import { headingGap } from "../theme/theme";
+import { useAlerts } from "../alerts/AlertProvider";
+import { RunLaunchDialog } from "../testruns/RunLaunchDialog";
+import { TestrunCard } from "../testruns/TestrunCard";
 import type { AppUser } from "../user/user";
 import { ResultDetail } from "./ResultDetail";
 import { ResultFilters } from "./ResultFilters";
 import { ResultList } from "./ResultList";
 import { ResultListModeSwitch } from "./ResultListModeSwitch";
 import { nextResultOffset, flattenResultPages } from "./resultPagination";
-import { resultStatusColor } from "./resultUi";
 import { readResultLocation, replaceResultSearch, resultSearch } from "./resultLocation";
 import {
   readResultListMode,
@@ -53,6 +56,8 @@ export function TestrunResultsPage({
   onNavigate: (href: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const { showAlert } = useAlerts();
+  const [rerunSeed, setRerunSeed] = useState<{ branch: string; params: { name: string; value: string }[] } | null>(null);
   const [mode, setMode] = useState<TestResultListMode>(() => readResultListMode(localStorage, resultListModeKey));
   const location = useMemo(() => readResultLocation(search), [search]);
   const query = location.filters;
@@ -133,20 +138,35 @@ export function TestrunResultsPage({
       await queryClient.invalidateQueries({ queryKey: ["testrun-result", projectId, testRunId, selected] });
     },
   });
+  const cancel = useMutation({
+    mutationFn: () => cancelTestrun(projectId, testRunId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["testrun", projectId, testRunId] });
+      void queryClient.invalidateQueries({ queryKey: ["testruns", projectId] });
+      showAlert("Testrun canceled", "success");
+    },
+    onError: (error) => showAlert(error.message, "error"),
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteTestrun(projectId, testRunId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["testruns", projectId] });
+      showAlert("Testrun deleted", "success");
+      onNavigate(`/projects/${projectId}/testruns`);
+    },
+    onError: (error) => showAlert(error.message, "error"),
+  });
 
   if (!canViewProject(user.access, projectId)) {
     return <Typography>This page is available to a project member.</Typography>;
   }
   const project = projects.data?.find((item) => item.id === projectId);
-  const passed = run.data?.successCount ?? 0;
-  const failed = run.data?.failsCount ?? 0;
-  const total = run.data?.testsCount ?? 0;
 
   return (
     <Stack spacing={1.5} sx={{ flex: 1, minHeight: 0, height: "100%" }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" component="h1" sx={{ mb: `${headingGap}px` }}>
-          Testrun {testRunId}
+        <Typography variant="h5" component="h1" sx={{ mb: 0 }}>
+          Testrun results
         </Typography>
         <Stack direction="row" spacing={1}>
         <Button startIcon={<ChartGantt size={16} />} onClick={() => onNavigate(`/projects/${projectId}/runs/${testRunId}/timeline` + resultSearch(location))}>Timeline</Button>
@@ -155,29 +175,13 @@ export function TestrunResultsPage({
       </Stack>
       {projects.data && !project ? <DataError message="Project not found" /> : null}
       {run.error ? <DataError message={run.error.message} /> : null}
-      {run.data ? (
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-          <Chip size="small" label={testrunStatusLabels[run.data.status]} />
-          <Chip size="small" label={`${passed} passed`} sx={{ bgcolor: resultStatusColor.SUCCESS, color: "#121417" }} />
-          <Chip size="small" label={`${failed} failed`} sx={{ bgcolor: resultStatusColor.FAILURE, color: "#121417" }} />
-          <Chip size="small" label={`${total} total`} />
-          {run.data.durationMs != null ? (
-            <Typography variant="body2" color="text.secondary">
-              {formatTestrunDuration(run.data.durationMs)}
-            </Typography>
-          ) : null}
-          {run.data.branch ? (
-            <Typography variant="body2" color="text.secondary">
-              {run.data.branch}
-            </Typography>
-          ) : null}
-          {run.data.environment ? (
-            <Typography variant="body2" color="text.secondary">
-              {run.data.environment}
-            </Typography>
-          ) : null}
-        </Stack>
-      ) : null}
+      {run.data ? <TestrunCard overview run={run.data} filter={emptyTestrunFilter()}
+        canAct={canActInProject(user.access, projectId)} canDelete={canAdminProject(user.access, projectId)}
+        onFilter={() => {}} onOpen={() => {}} onRerun={(item) => setRerunSeed({ branch: item.branch, params: item.params })}
+        onCancel={() => { if (window.confirm("This Testrun will be canceled. Are you sure?")) cancel.mutate(); }}
+        onDelete={() => { if (window.confirm("This Testrun will be deleted. Are you sure?")) remove.mutate(); }} /> : null}
+      <RunLaunchDialog projectId={projectId} open={Boolean(rerunSeed)} seed={rerunSeed} onClose={() => setRerunSeed(null)}
+        onStarted={(id) => { setRerunSeed(null); onNavigate(`/projects/${projectId}/runs/${id}`); }} />
       {results.error && !results.isFetchNextPageError ? <DataError message={results.error.message} /> : null}
       <Box sx={{ display: "flex", alignItems: "stretch", flex: 1, minHeight: 0, gap: 0 }}>
         <Box

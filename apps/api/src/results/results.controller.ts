@@ -22,6 +22,7 @@ import {
   testResultListDefaultLimit,
   testResultListQuerySchema,
   testResultReviewWriteSchema,
+  testHistoryQuerySchema,
   testStatsQuerySchema,
 } from "@qamelot/contracts";
 import type { Response } from "express";
@@ -241,13 +242,20 @@ export class ResultsController {
   async history(
     @Headers("cookie") cookie: string | undefined,
     @Param("projectId") projectId: string,
-    @Query("fullName") fullName: string | undefined,
+    @Query() query: Record<string, string | undefined>,
   ) {
     const id = await this.requireView(cookie, projectId);
-    if (!fullName?.trim()) {
+    const testId = (query.testId ?? query.fullName)?.trim();
+    const parsed = testHistoryQuerySchema.safeParse({
+      branch: query.branch, environment: query.environment, from: query.from || undefined, to: query.to || undefined,
+      skip: query.skip ? Number(query.skip) : 0, limit: query.limit ? Number(query.limit) : 100,
+    });
+    if (!testId || testId.length > 2000 || !parsed.success) {
       throw new BadRequestException("Invalid request");
     }
-    return this.results.history(id, fullName);
+    const history = await this.results.history(id, testId, parsed.data);
+    if (!history) throw new NotFoundException("Test not found");
+    return history;
   }
 
   private async requireView(cookie: string | undefined, projectId: string): Promise<number> {
