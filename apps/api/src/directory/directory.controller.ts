@@ -137,6 +137,7 @@ export class DirectoryController {
         await hashPassword(parsed.data.password),
         parsed.data.displayName,
         parsed.data.avatar,
+        parsed.data.email,
       );
     } catch (error) {
       if (error instanceof UsernameTakenError) {
@@ -148,13 +149,15 @@ export class DirectoryController {
 
   @Get("users/:id")
   async user(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
-    await requireSession(this.auth, cookie);
+    const session = await requireSession(this.auth, cookie);
     const id = requireUserId(rawId);
     const profile = await this.directory.getUser(id);
     if (!profile) {
       throw new NotFoundException("User not found");
     }
-    return profile;
+    if (session.user.access.globalAdmin || session.userId === id) return profile;
+    const { email: _email, ...publicProfile } = profile;
+    return publicProfile;
   }
 
   @Put("users/:id")

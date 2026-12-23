@@ -18,6 +18,10 @@ export function clipLogBody(body: unknown, limit = logBodyLimit): string {
 }
 
 export function formatHttpLogMessage(method: string, url: string, status: number, body: unknown): string {
+  const path = url.split("?")[0] ?? url;
+  if (path.startsWith("/api/v1/agent/conversations") || path === "/api/v1/agent/chat") {
+    return `${method} ${path} ${status}`;
+  }
   const clipped = clipLogBody(body);
   return clipped ? `${method} ${url} ${status} ${clipped}` : `${method} ${url} ${status}`;
 }

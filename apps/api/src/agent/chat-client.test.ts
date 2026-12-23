@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assistantText, assistantTurn, chatCompletionsUrl, openAiChat } from "./chat-client.js";
+import { assistantText, assistantTurn, chatCompletionsUrl, openAiChat, tokenUsage } from "./chat-client.js";
+
+test("usage is read only when both token counts are valid", () => {
+  assert.deepEqual(tokenUsage({ usage: { prompt_tokens: 12, completion_tokens: 4 } }), { input: 12, output: 4 });
+  assert.deepEqual(tokenUsage({ usage: { prompt_tokens: 0, completion_tokens: 0 } }), { input: 0, output: 0 });
+  assert.equal(tokenUsage({ usage: { prompt_tokens: 12 } }), undefined);
+  assert.equal(tokenUsage({ usage: { prompt_tokens: -1, completion_tokens: 4 } }), undefined);
+  assert.equal(tokenUsage(null), undefined);
+});
 
 test("адрес завершения чата строится от базового URL", () => {
   assert.equal(chatCompletionsUrl("http://host/v1/"), "http://host/v1/chat/completions");

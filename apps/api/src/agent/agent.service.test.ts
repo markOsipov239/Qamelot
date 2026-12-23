@@ -8,6 +8,7 @@ import type { AgentStore, StoredAgentSettings } from "./agent.store.js";
 import { AgentService, AgentUnavailableError, ensureAgentSettings, toolResultForModel, type AgentApiTools } from "./agent.service.js";
 import { crownAgentRules, hardcodedAgentRules } from "./instructions.js";
 import type { ChatCompletion, ModelMessage, ModelTurn } from "./chat-client.js";
+import { AgentLimitError, contextPolicy } from "./context-budget.js";
 
 const view: ChatView = { path: "/", title: "Profile" };
 
@@ -269,4 +270,34 @@ test("старт записывает имена моделей из окруж�
   const store = memoryStore({ chatModel: "from-ui", embeddingModel: "embed" });
   await ensureAgentSettings(store, { chatModel: "from-env", embeddingModel: "" });
   assert.deepEqual(store.saved, { chatModel: "from-env", embeddingModel: "" });
+});
+
+test("long history is summarized and the consumed prefix is reported", async () => {
+  const calls: ModelMessage[][] = [];
+  const chat: ChatCompletion = { complete: async ({ messages }) => {
+    calls.push(messages);
+    return { type: "message", content: calls.length === 1 ? "Previous decisions" : "Answer" };
+  } };
+  const policy = contextPolicy({ LLM_CONTEXT_WINDOW: "4096", LLM_MAX_OUTPUT_TOKENS: "512" });
+  const service = new AgentService(memoryStore({ chatModel: "test", embeddingModel: "" }),
+    { baseUrl: "http://model/v1", apiKey: "" }, chat, undefined, null, undefined, undefined, undefined, policy);
+  let consumed = 0;
+  const result = await service.reply({
+    ...replyInput(),
+    messages: Array.from({ length: 10 }, (_, index) => ({ role: "user" as const, content: String(index) + "x".repeat(1000) })),
+    onCompact: async (summary, count) => { assert.equal(summary, "Previous decisions"); consumed = count; },
+  });
+  assert.ok(consumed > 0 && consumed < 10);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].some((message) => message.content.includes("Previous decisions")));
+  assert.ok(result.notices?.length);
+});
+
+test("oversized single message is rejected before calling the model", async () => {
+  let calls = 0;
+  const chat: ChatCompletion = { complete: async () => { calls++; return { type: "message", content: "Answer" }; } };
+  const service = new AgentService(memoryStore({ chatModel: "test", embeddingModel: "" }),
+    { baseUrl: "http://model/v1", apiKey: "" }, chat);
+  await assert.rejects(service.reply(replyInput([{ role: "user", content: "x".repeat(100000) }])), AgentLimitError);
+  assert.equal(calls, 0);
 });

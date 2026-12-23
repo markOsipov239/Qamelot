@@ -5,6 +5,7 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   displayName: text("display_name").notNull().default(""),
   avatar: text("avatar").notNull().default(""),
+  email: text("email").notNull().default(""),
   agentRules: text("agent_rules").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

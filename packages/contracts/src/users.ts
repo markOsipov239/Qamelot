@@ -11,6 +11,7 @@ import {
 export const userNameLimit = 80;
 export const userPasswordLimit = 200;
 export const userAvatarLimit = projectAvatarLimit;
+const userEmailSchema = z.union([z.literal(""), z.string().trim().email().max(254)]);
 
 export const projectRoleSchema = z.enum(projectRoles);
 
@@ -40,6 +41,7 @@ export const userProfileSchema = z.object({
   username: z.string(),
   displayName: z.string(),
   avatar: z.string(),
+  email: userEmailSchema.optional(),
 });
 
 export const userRolesSchema = z.object({
@@ -53,12 +55,14 @@ export const createUserSchema = z.object({
   password: z.string().min(1).max(userPasswordLimit),
   displayName: z.string().trim().max(userNameLimit).optional(),
   avatar: z.string().max(userAvatarLimit).optional(),
+  email: userEmailSchema.optional(),
 });
 
 export const userWriteSchema = z.object({
   username: z.string().trim().min(1).max(userNameLimit),
   displayName: z.string().trim().min(1).max(userNameLimit),
   avatar: z.string().max(userAvatarLimit),
+  email: userEmailSchema.optional(),
   password: z.string().max(userPasswordLimit).optional(),
 });
 

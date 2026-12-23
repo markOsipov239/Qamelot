@@ -82,7 +82,7 @@ export function Shell({ user }: { user: AppUser }) {
   const [chatWidth, setChatWidth] = useState(() => readChatWidth(localStorage, storageKeys.chatWidth));
   const [crown, setCrown] = useState(() => readCrown(localStorage, storageKeys.crown));
   const page = pageForPath(path);
-  const conversation = useChat(chatView(path, page), crown);
+  const conversation = useChat(chatView(path, page), crown, user.id);
   const chat = chatPresentation(agent.data?.configured === true, chatMode);
 
   function changeNav(mode: NavMode) {

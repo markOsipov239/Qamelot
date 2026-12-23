@@ -1,5 +1,5 @@
-import { Alert, Box, Button, IconButton, TextField, Tooltip, Typography } from "@mui/material";
-import { AppWindow, Crown, MessageSquare, PanelRight, PanelRightClose, Square } from "lucide-react";
+import { Alert, Box, Button, IconButton, Menu, MenuItem, TextField, Tooltip, Typography } from "@mui/material";
+import { AppWindow, Crown, History, MessageSquare, PanelRight, PanelRightClose, Plus, Square } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -65,6 +65,7 @@ export function ChatPanel({
   onNavigate: (href: string) => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const [historyAnchor, setHistoryAnchor] = useState<HTMLElement | null>(null);
   const [composerHeight, setComposerHeight] = useState(() =>
     readComposerHeight(localStorage, storageKeys.composerHeight),
   );
@@ -173,6 +174,27 @@ export function ChatPanel({
         }}
       >
         <Typography sx={{ fontWeight: 700 }}>Merlin</Typography>
+        <Tooltip title="Новый чат">
+          <span><IconButton size="small" aria-label="Новый чат" disabled={chat.pending} onClick={() => chat.select(null)}><Plus size={16} /></IconButton></span>
+        </Tooltip>
+        <Tooltip title="История диалогов">
+          <span><IconButton size="small" aria-label="История диалогов" disabled={chat.pending} onClick={(event) => {
+            setHistoryAnchor(event.currentTarget);
+            chat.setHistoryOpen(true);
+          }}><History size={16} /></IconButton></span>
+        </Tooltip>
+        <Menu anchorEl={historyAnchor} open={Boolean(historyAnchor)} onClose={() => {
+          setHistoryAnchor(null);
+          chat.setHistoryOpen(false);
+        }}>
+          {chat.history.isLoading && <MenuItem disabled>Загрузка…</MenuItem>}
+          {chat.history.error && <MenuItem disabled>Не удалось загрузить историю</MenuItem>}
+          {chat.history.data?.length === 0 && <MenuItem disabled>Диалогов пока нет</MenuItem>}
+          {chat.history.data?.map((item) => <MenuItem key={item.id} onClick={() => {
+            chat.select(item.id);
+            setHistoryAnchor(null);
+          }}>{item.title}</MenuItem>)}
+        </Menu>
         <Tooltip title={crown ? "Historical mode on" : "Historical mode off"}>
           <IconButton
             size="small"
@@ -199,14 +221,16 @@ export function ChatPanel({
         ))}
       </Box>
       <ChatTranscript messages={chat.messages} pending={chat.pending} onNavigate={onNavigate} />
+      {chat.notices.map((notice) => <Alert key={notice} severity="info" sx={{ mx: 1.5, mb: 1 }}>{notice}</Alert>)}
+      {chat.loadError && <Alert severity="error" sx={{ mx: 1.5, mb: 1 }}>{chat.loadError}</Alert>}
+      {chat.draft.length > 12000 && <Alert severity="warning" sx={{ mx: 1.5, mb: 1 }}>Сообщение длиннее 12 000 символов. Сократите его перед отправкой.</Alert>}
       {chat.error ? (
         <Alert
           severity="error"
           sx={{ mx: 1.5, mb: 1 }}
           action={
-            <Button color="inherit" size="small" onClick={chat.retry} disabled={chat.pending}>
-              Retry
-            </Button>
+            <Box><Button color="inherit" size="small" onClick={chat.retry} disabled={chat.pending}>Повторить</Button>
+              <Button color="inherit" size="small" onClick={chat.editFailed} disabled={chat.pending}>Изменить</Button></Box>
           }
         >
           {chat.error.message}
@@ -278,7 +302,7 @@ export function ChatPanel({
         <Button
           type="submit"
           variant="contained"
-          disabled={chat.pending || chat.draft.trim().length === 0}
+          disabled={chat.pending || Boolean(chat.error) || chat.draft.trim().length === 0 || chat.draft.length > 12000}
           sx={{ alignSelf: "flex-start" }}
         >
           Send

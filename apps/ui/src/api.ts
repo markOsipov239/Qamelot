@@ -1,6 +1,5 @@
 import {
   agentSettingsSchema,
-  chatReplySchema,
   currentUserSchema,
   databaseQueryResultSchema,
   databaseStatusSchema,
@@ -17,9 +16,6 @@ import {
   projectSchema,
   rulesSchema,
   type AgentSettings,
-  type ChatMessage,
-  type ChatReply,
-  type ChatView,
   type CurrentUser,
   type DatabaseQueryResult,
   type DatabaseStatus,
@@ -178,23 +174,6 @@ export async function saveGlobalRules(rules: string): Promise<AgentSettings> {
     throw new Error("Could not save rules");
   }
   return agentSettingsSchema.parse(await response.json());
-}
-
-export async function sendChat(messages: ChatMessage[], view: ChatView, crown: boolean): Promise<ChatReply> {
-  const response = await fetch("/api/v1/agent/chat", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ messages, view, crown }),
-  });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const message =
-      body && typeof body === "object" && typeof (body as { message?: unknown }).message === "string"
-        ? (body as { message: string }).message
-        : "The model did not respond";
-    throw new Error(message);
-  }
-  return chatReplySchema.parse(await response.json());
 }
 
 export async function fetchProjects(): Promise<Project[]> {

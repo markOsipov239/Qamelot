@@ -25,6 +25,7 @@ export function UserCreatePage({
         password: draft.password,
         displayName: draft.displayName || draft.username,
         avatar: draft.avatar,
+        email: draft.email,
       }),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: ["users"] });

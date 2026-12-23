@@ -68,6 +68,7 @@ export function AccountPage({
         username: profile.data.username,
         displayName: profile.data.displayName,
         avatar: profile.data.avatar,
+        email: profile.data.email,
         password: "",
       });
     }
@@ -123,6 +124,7 @@ export function AccountPage({
         username: profile.data.username,
         displayName: profile.data.displayName,
         avatar: profile.data.avatar,
+        email: profile.data.email,
         password: "",
       });
     }

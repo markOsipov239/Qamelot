@@ -31,6 +31,7 @@ export function UserEditPage({
         username: profile.data.username,
         displayName: profile.data.displayName,
         avatar: profile.data.avatar,
+        email: profile.data.email,
         password: "",
       });
     }

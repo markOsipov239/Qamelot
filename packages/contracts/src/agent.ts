@@ -41,6 +41,7 @@ export const chatRequestSchema = z.object({
 
 export const chatReplySchema = z.object({
   message: chatMessageSchema,
+  notices: z.array(z.string()).optional(),
 });
 
 export type ChatMessage = z.infer<typeof chatMessageSchema>;

@@ -1,4 +1,6 @@
 export const chatTimeoutMs = 120_000;
+import { AgentLimitError, ModelGate } from "./context-budget.js";
+import { redactSecrets } from "./redaction.js";
 
 export type ToolDefinition = {
   type: "function";
@@ -20,9 +22,18 @@ export type ModelMessage =
   | { role: "assistant"; content: string; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
   | { role: "tool"; tool_call_id: string; content: string };
 
-export type ModelTurn =
+export type TokenUsage = { input: number; output: number };
+
+export type ModelTurn = (
   | { type: "message"; content: string }
-  | { type: "tools"; content: string; calls: ToolCall[] };
+  | { type: "tools"; content: string; calls: ToolCall[] }) & { usage?: TokenUsage };
+
+export function tokenUsage(body: unknown): TokenUsage | undefined {
+  const usage = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null)?.usage;
+  const valid = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!usage || !valid(usage.prompt_tokens) || !valid(usage.completion_tokens)) return undefined;
+  return { input: usage.prompt_tokens, output: usage.completion_tokens };
+}
 
 export type LlmEndpoint = {
   baseUrl: string;
@@ -35,6 +46,7 @@ export type ChatCompletion = {
     model: string;
     messages: ModelMessage[];
     tools?: ToolDefinition[];
+    maxTokens?: number;
   }): Promise<ModelTurn>;
 };
 
@@ -92,9 +104,13 @@ function readToolCalls(value: unknown): ToolCall[] {
   });
 }
 
-export function openAiChat(fetchImpl: typeof fetch = fetch): ChatCompletion {
+export function openAiChat(
+  fetchImpl: typeof fetch = fetch, gate?: ModelGate,
+  outputParameter: "max_tokens" | "max_completion_tokens" = "max_tokens",
+): ChatCompletion {
   return {
-    async complete({ endpoint, model, messages, tools }) {
+    async complete({ endpoint, model, messages, tools, maxTokens }) {
+      const request = async (): Promise<ModelTurn> => {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (endpoint.apiKey) {
         headers.authorization = `Bearer ${endpoint.apiKey}`;
@@ -104,16 +120,45 @@ export function openAiChat(fetchImpl: typeof fetch = fetch): ChatCompletion {
         headers,
         body: JSON.stringify({
           model,
-          messages,
+          messages: messages.map((message) => ({
+            ...message,
+            content: redactSecrets(message.content),
+            ...(message.role === "assistant" && message.tool_calls ? {
+              tool_calls: message.tool_calls.map((call) => ({
+                ...call, function: { ...call.function, arguments: redactSecrets(call.function.arguments) },
+              })),
+            } : {}),
+          })),
           stream: false,
+          ...(maxTokens ? { [outputParameter]: maxTokens } : {}),
           ...(tools && tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
         }),
         signal: AbortSignal.timeout(chatTimeoutMs),
       });
       if (!response.ok) {
+        if (response.status === 429 || response.status === 503) {
+          throw new AgentLimitError("provider_limit", "The model provider is busy or rate limited. Try again later.");
+        }
+        if (response.status === 400 || response.status === 413) {
+          const detail = await response.text();
+          if (/context.length|context.window|maximum context|too many tokens|context_length_exceeded/i.test(detail)) {
+            throw new AgentLimitError("context_limit", "The provider rejected the context size. Start a new chat or ask a shorter question.");
+          }
+        }
         throw new Error("The model did not respond");
       }
-      return assistantTurn(await response.json());
+      const body: unknown = await response.json();
+      const usage = tokenUsage(body);
+      const finish = (body as { choices?: { finish_reason?: string }[] })?.choices?.[0]?.finish_reason;
+      if (finish === "length") {
+        const error = new AgentLimitError("output_limit", "The model reached its output limit. Ask for a shorter answer or narrow the task. Some actions may already have completed.");
+        error.usage = usage;
+        throw error;
+      }
+      const turn = assistantTurn(body);
+      return usage ? { ...turn, usage } : turn;
+      };
+      return gate ? gate.run(request) : request();
     },
   };
 }

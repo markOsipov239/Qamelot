@@ -421,6 +421,61 @@ const migrations = [
       `UPDATE test_results SET resolution = 'EnvironmentProblem' WHERE resolution = 'TechProblem'`,
     ],
   },
+  {
+    id: "016_llm_token_usage",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS llm_token_usage (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id),
+        model text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('chat', 'embedding')),
+        input_tokens bigint NOT NULL CHECK (input_tokens >= 0),
+        output_tokens bigint NOT NULL CHECK (output_tokens >= 0),
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX IF NOT EXISTS llm_token_usage_created_at ON llm_token_usage (created_at)`,
+    ],
+  },
+  {
+    id: "017_user_email",
+    statements: [`ALTER TABLE users ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT ''`],
+  },
+  {
+    id: "018_agent_conversations",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS agent_conversations (
+        id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        summary text NOT NULL DEFAULT '', summary_through bigint NOT NULL DEFAULT 0,
+        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE TABLE IF NOT EXISTS agent_conversation_messages (
+        id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        conversation_id uuid NOT NULL REFERENCES agent_conversations(id) ON DELETE CASCADE,
+        role text NOT NULL CHECK (role IN ('user', 'assistant')), content text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX IF NOT EXISTS agent_messages_conversation ON agent_conversation_messages(conversation_id, id)`,
+      `CREATE TABLE IF NOT EXISTS agent_conversation_requests (
+        conversation_id uuid NOT NULL REFERENCES agent_conversations(id) ON DELETE CASCADE,
+        request_id uuid NOT NULL, status text NOT NULL CHECK (status IN ('processing', 'done', 'failed')),
+        response jsonb, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (conversation_id, request_id)
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS agent_one_active_request ON agent_conversation_requests(conversation_id) WHERE status = 'processing'`,
+    ],
+  },
+  {
+    id: "019_agent_limits_and_cost",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS agent_rate_windows (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        minute timestamptz NOT NULL, requests integer NOT NULL,
+        PRIMARY KEY (user_id, minute)
+      )`,
+      `ALTER TABLE llm_token_usage ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'unknown'`,
+      `ALTER TABLE llm_token_usage ADD COLUMN IF NOT EXISTS estimated_cost_usd numeric(20, 8)`,
+      `CREATE INDEX IF NOT EXISTS llm_usage_user_time ON llm_token_usage(user_id, created_at)`,
+    ],
+  },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

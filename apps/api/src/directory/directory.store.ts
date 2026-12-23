@@ -113,6 +113,7 @@ export class DirectoryStore {
         username: users.username,
         displayName: users.displayName,
         avatar: users.avatar,
+        email: users.email,
       })
       .from(users)
       .where(eq(users.id, id))
@@ -124,6 +125,7 @@ export class DirectoryStore {
           username: row.username,
           displayName: row.displayName || row.username,
           avatar: row.avatar,
+          email: row.email,
         }
       : null;
   }
@@ -142,6 +144,7 @@ export class DirectoryStore {
     passwordHash: string,
     displayName = username,
     avatar = "",
+    email = "",
   ): Promise<DirectoryUser> {
     await this.assertUsernameFree(username);
     const id = randomUUID();
@@ -151,6 +154,7 @@ export class DirectoryStore {
         username,
         displayName: displayName.trim() || username,
         avatar,
+        email,
       });
       await tx.insert(identities).values({
         id: randomUUID(),
@@ -181,6 +185,7 @@ export class DirectoryStore {
           username: input.username,
           displayName: input.displayName,
           avatar: input.avatar,
+          ...(input.email !== undefined ? { email: input.email } : {}),
         })
         .where(eq(users.id, id));
       await tx

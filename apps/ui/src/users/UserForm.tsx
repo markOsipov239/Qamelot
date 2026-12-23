@@ -67,6 +67,13 @@ export function UserForm({
         disabled={!profileEditable}
         onChange={(event) => onChange({ ...value, displayName: event.target.value })}
       />
+      <TextField
+        label="Email"
+        type="email"
+        value={value.email ?? ""}
+        disabled={!profileEditable}
+        onChange={(event) => onChange({ ...value, email: event.target.value })}
+      />
       {profileEditable ? (
         <TextField
           label="Password"
