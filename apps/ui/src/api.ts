@@ -90,6 +90,7 @@ import {
   type TestResultList,
   type TestResultListQuery,
   type TestStats,
+  type TestStatsSortField,
   type TestrunTimeline,
 } from "@qamelot/contracts";
 
@@ -837,8 +838,14 @@ export async function fetchTestrunTimeline(projectId: number, testRunId: string)
   return testrunTimelineSchema.parse(await response.json());
 }
 
-export async function fetchTestStats(projectId: number, search = ""): Promise<TestStats> {
-  const params = new URLSearchParams({ skip: "0", limit: "200" });
+export async function fetchTestStats(projectId: number, search = "", options: {
+  skip?: number; sort?: TestStatsSortField; direction?: "asc" | "desc"; from?: string; to?: string;
+} = {}): Promise<TestStats> {
+  const params = new URLSearchParams({ skip: String(options.skip ?? 0), limit: "200" });
+  if (options.sort) params.set("sort", options.sort);
+  if (options.direction) params.set("direction", options.direction);
+  if (options.from) params.set("from", options.from);
+  if (options.to) params.set("to", options.to);
   if (search) params.set("search", search);
   const response = await fetch(`/api/v1/projects/${projectId}/stats?${params}`);
   if (!response.ok) {

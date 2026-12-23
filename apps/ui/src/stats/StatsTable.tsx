@@ -63,9 +63,9 @@ export function StatsTable({
           </TableRow>
         </TableHead>
         <TableBody>
-          {rows.map((row) => (
+          {rows.map((row, position) => (
             <TableRow key={row.fullName} hover sx={{ cursor: "pointer" }} onClick={() => onOpen(row)}>
-              <TableCell>{row.index}</TableCell>
+              <TableCell>{position + 1}</TableCell>
               <TableCell>{row.shortName}</TableCell>
               <TableCell>{row.avgAttempts.toFixed(2)}</TableCell>
               <TableCell>{formatTestDuration(row.avgDurationMs)}</TableCell>

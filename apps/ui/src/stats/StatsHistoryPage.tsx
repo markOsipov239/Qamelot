@@ -1,4 +1,5 @@
 import { Button, Stack, Typography } from "@mui/material";
+import { ChevronLeft } from "lucide-react";
 import { canViewProject } from "@qamelot/contracts";
 import { useQuery } from "@tanstack/react-query";
 
@@ -45,7 +46,7 @@ export function StatsHistoryPage({
         <Typography variant="h5" component="h1" sx={{ mb: `${headingGap}px` }}>
           {row ? `${row.testcaseId ? `${row.testcaseId} · ` : ""}${row.shortName}` : "Stats"}
         </Typography>
-        <Button onClick={() => onNavigate(`/projects/${projectId}/stats`)}>Back</Button>
+        <Button startIcon={<ChevronLeft size={16} />} onClick={() => onNavigate(`/projects/${projectId}/stats`)}>Back</Button>
       </Stack>
       {projects.data && !project ? <DataError message="Project not found" /> : null}
       {stats.error ? <DataError message={stats.error.message} /> : null}

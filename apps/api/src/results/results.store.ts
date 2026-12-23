@@ -50,6 +50,8 @@ import { BlockedTestsStore } from "../blocked-tests/blocked-tests.store.js";
 import type { ObjectStore } from "../objects/s3.js";
 import { TestrunsStore } from "../testruns/testruns.store.js";
 import { historyAfterStatusWrite, historyAfterStepsWrite, visibleRetryHistory } from "./retryHistory.js";
+import { indexAndSortStatsRows } from "./statsSort.js";
+import { meanTestSuccessRate } from "./statsSummary.js";
 
 type ResultRow = typeof testResults.$inferSelect;
 
@@ -367,7 +369,7 @@ export class ResultsStore {
       .select()
       .from(testResults)
       .where(and(eq(testResults.projectId, projectId), eq(testResults.testRunId, testRunId)))
-      .orderBy(asc(testResults.fullName));
+      .orderBy(asc(testResults.fullName), asc(testResults.id));
     const blockedTests = query.blocked ? await this.blockedTestsStore.list(projectId) : [];
     const filtered = rows
       .map(toResult)
@@ -537,8 +539,10 @@ export class ResultsStore {
         WHERE result.project_id = $1
           AND run.status IN ('FINISHED', 'ERROR', 'CANCELED')
           AND result.status IN ('SUCCESS', 'FAILURE', 'SKIPPED')
-        ORDER BY result.ended_at DESC NULLS LAST`,
-      [projectId],
+          AND ($2::timestamptz IS NULL OR COALESCE(run.started_at, run.created_at) >= $2::timestamptz)
+          AND ($3::timestamptz IS NULL OR COALESCE(run.started_at, run.created_at) < $3::timestamptz)
+        ORDER BY result.ended_at DESC NULLS LAST, result.id DESC`,
+      [projectId, query.from ?? null, query.to ?? null],
     );
     const filtered = rows.rows.filter((row) => {
       if (query.branch && row.branch !== query.branch) return false;
@@ -577,11 +581,10 @@ export class ResultsStore {
         runs: items.length,
       };
     });
-    const page = statsRows.slice(query.skip, query.skip + query.limit);
-    const success = filtered.filter((row) => row.status === "SUCCESS" || row.status === "SKIPPED").length;
+    const page = indexAndSortStatsRows(statsRows, query).slice(query.skip, query.skip + query.limit);
     return {
       uniqueTests: statsRows.length,
-      successRate: filtered.length === 0 ? 0 : success / filtered.length,
+      successRate: meanTestSuccessRate(statsRows),
       avgDurationMs: average(filtered.map((row) => row.duration_ms ?? 0)),
       avgAttempts: average(filtered.map((row) => row.attempts)),
       rows: page,

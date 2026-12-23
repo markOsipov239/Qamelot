@@ -1,4 +1,5 @@
 import { Button, Stack, Typography } from "@mui/material";
+import { ChevronLeft } from "lucide-react";
 import {
   blockedTestHistoryMatches,
   canViewProject,
@@ -72,7 +73,7 @@ export function QarantineHistoryPage({
         <Typography variant="h5" component="h1">
           Qarantine history
         </Typography>
-        <Button onClick={() => onNavigate(`/projects/${projectId}/qarantine`)}>Back</Button>
+        <Button startIcon={<ChevronLeft size={16} />} onClick={() => onNavigate(`/projects/${projectId}/qarantine`)}>Back</Button>
       </Stack>
       {history.error ? <DataError message={history.error.message} /> : null}
       <QarantineSearchBar

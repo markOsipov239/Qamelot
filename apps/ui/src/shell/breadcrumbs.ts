@@ -7,6 +7,7 @@ import {
   projectIdFromPath,
   statsTestcaseIdFromPath,
   testcaseIdFromPath,
+  testrunIdFromPath,
   profileUserIdFromPath,
   userIdFromPath,
 } from "./layout.ts";
@@ -76,7 +77,9 @@ export function breadcrumbsFor(path: string, names: BreadcrumbNames = {}): Bread
       }
     } else if (page === "project-testrun" || page === "project-testrun-timeline") {
       crumbs.push({ label: "Testruns", href: `${projectHref}/testruns` });
-      crumbs.push({ label: pageTitle(page), href: path });
+      const runId = testrunIdFromPath(path);
+      if (runId) crumbs.push({ label: runId, href: `${projectHref}/runs/${runId}` });
+      if (page === "project-testrun-timeline") crumbs.push({ label: "Timeline", href: path });
     } else if (isProjectSectionPage(page)) {
       crumbs.push({ label: pageTitle(page), href: path });
     }

@@ -1,4 +1,5 @@
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { ChartGantt, ChevronLeft } from "lucide-react";
 import {
   canActInProject,
   canViewProject,
@@ -7,8 +8,8 @@ import {
   type TestResultListMode,
   type TestResultListQuery,
 } from "@qamelot/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   addTestResultComment,
@@ -27,7 +28,9 @@ import { ResultDetail } from "./ResultDetail";
 import { ResultFilters } from "./ResultFilters";
 import { ResultList } from "./ResultList";
 import { ResultListModeSwitch } from "./ResultListModeSwitch";
+import { nextResultOffset, flattenResultPages } from "./resultPagination";
 import { resultStatusColor } from "./resultUi";
+import { readResultLocation, replaceResultSearch, resultSearch } from "./resultLocation";
 import {
   readResultListMode,
   readResultListWidth,
@@ -36,23 +39,25 @@ import {
   resultListWidthKey,
 } from "./resultView";
 
-const defaultQuery: TestResultListQuery = { statuses: [], resolutions: [], skip: 0, limit: 200 };
-
 export function TestrunResultsPage({
   user,
   projectId,
   testRunId,
+  search,
   onNavigate,
 }: {
   user: AppUser;
   projectId: number;
   testRunId: string;
+  search: string;
   onNavigate: (href: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<TestResultListMode>(() => readResultListMode(localStorage, resultListModeKey));
-  const [query, setQuery] = useState<TestResultListQuery>(defaultQuery);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const location = useMemo(() => readResultLocation(search), [search]);
+  const query = location.filters;
+  const setQuery = (filters: TestResultListQuery) => replaceResultSearch({ ...location, filters, result: null, retry: undefined });
+  const setSelectedId = (id: string) => onNavigate(`/projects/${projectId}/runs/${testRunId}` + resultSearch({ ...location, result: id, retry: undefined }));
   const [listWidth, setListWidth] = useState(() => readResultListWidth(localStorage, resultListWidthKey));
   const [dragging, setDragging] = useState(false);
 
@@ -87,12 +92,15 @@ export function TestrunResultsPage({
     retry: false,
     refetchInterval: (item) => (item.state.data?.status === "PROCESSING" ? 5000 : false),
   });
-  const results = useQuery({
+  const results = useInfiniteQuery({
     queryKey: ["testrun-results", projectId, testRunId, query],
-    queryFn: () => fetchTestrunResults(projectId, testRunId, query),
+    queryFn: ({ pageParam }) => fetchTestrunResults(projectId, testRunId, { ...query, skip: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextResultOffset,
     retry: false,
     refetchInterval: run.data?.status === "PROCESSING" ? 5000 : false,
   });
+  const loadedResults = useMemo(() => flattenResultPages(results.data?.pages ?? []), [results.data]);
   const facets = useQuery({
     queryKey: ["testrun-result-facets", projectId, testRunId],
     queryFn: () => fetchTestrunResultFacets(projectId, testRunId),
@@ -104,7 +112,7 @@ export function TestrunResultsPage({
     queryFn: () => fetchBlockedTests(projectId),
     retry: false,
   });
-  const selected = selectedId ?? results.data?.results[0]?.id ?? null;
+  const selected = location.result ?? loadedResults[0]?.id ?? null;
   const detail = useQuery({
     queryKey: ["testrun-result", projectId, testRunId, selected],
     queryFn: () => fetchTestrunResult(projectId, testRunId, selected!),
@@ -141,8 +149,8 @@ export function TestrunResultsPage({
           Testrun {testRunId}
         </Typography>
         <Stack direction="row" spacing={1}>
-          <Button onClick={() => onNavigate(`/projects/${projectId}/runs/${testRunId}/timeline`)}>Timeline</Button>
-          <Button onClick={() => onNavigate(`/projects/${projectId}/testruns`)}>Back</Button>
+        <Button startIcon={<ChartGantt size={16} />} onClick={() => onNavigate(`/projects/${projectId}/runs/${testRunId}/timeline` + resultSearch(location))}>Timeline</Button>
+        <Button startIcon={<ChevronLeft size={16} />} onClick={() => onNavigate(`/projects/${projectId}/testruns`)}>Back</Button>
         </Stack>
       </Stack>
       {projects.data && !project ? <DataError message="Project not found" /> : null}
@@ -170,7 +178,7 @@ export function TestrunResultsPage({
           ) : null}
         </Stack>
       ) : null}
-      {results.error ? <DataError message={results.error.message} /> : null}
+      {results.error && !results.isFetchNextPageError ? <DataError message={results.error.message} /> : null}
       <Box sx={{ display: "flex", alignItems: "stretch", flex: 1, minHeight: 0, gap: 0 }}>
         <Box
           sx={{
@@ -191,7 +199,7 @@ export function TestrunResultsPage({
           </Box>
           <Box sx={{ overflow: "auto", flex: 1, minHeight: 0 }}>
             <ResultList
-              results={results.data?.results ?? []}
+              results={loadedResults}
               blockedTests={blocked.data ?? []}
               mode={mode}
               selectedId={selected}
@@ -199,10 +207,18 @@ export function TestrunResultsPage({
               onSelect={(result) => setSelectedId(result.id)}
               onNavigate={onNavigate}
             />
+            {results.isFetchNextPageError && results.error ? <DataError message={results.error.message} /> : null}
+            {results.hasNextPage ? (
+              <Box sx={{ p: 1, display: "flex", justifyContent: "center" }}>
+                <Button size="small" disabled={results.isFetching} onClick={() => void results.fetchNextPage()}>
+                  {results.isFetchingNextPage ? "Loading…" : "Load more"}
+                </Button>
+              </Box>
+            ) : null}
           </Box>
           <ResultListModeSwitch
             mode={mode}
-            count={results.data ? `${results.data.results.length}/${results.data.total}` : ""}
+            count={results.data ? `${loadedResults.length}/${results.data.pages[0].total}` : ""}
             onMode={setMode}
           />
         </Box>
@@ -226,6 +242,8 @@ export function TestrunResultsPage({
           {detail.data ? (
             <ResultDetail
               detail={detail.data}
+              requestedAttempt={location.retry}
+              onAttemptChange={(retry) => replaceResultSearch({ ...location, result: selected, retry })}
               canAct={canActInProject(user.access, projectId)}
               projectId={projectId}
               onNavigate={onNavigate}

@@ -1,4 +1,5 @@
 import { Button, Stack, Typography } from "@mui/material";
+import { ChevronLeft } from "lucide-react";
 import {
   blockedTestHistoryMatches,
   blockedTestIsActive,
@@ -154,7 +155,7 @@ export function QarantineHistoryEventPage({
         >
           {selected?.blockedTest.shortName ?? "History event"}
         </Typography>
-        <Button onClick={() => onNavigate(historyHref(projectId, { q: filter.query, days: filter.days }))}>Back</Button>
+      <Button startIcon={<ChevronLeft size={16} />} onClick={() => onNavigate(historyHref(projectId, { q: filter.query, days: filter.days }))}>Back</Button>
       </Stack>
       {history.error ? <DataError message={history.error.message} /> : null}
       {history.data && !selected ? <DataError message="Event not found" /> : null}

@@ -18,6 +18,7 @@ import {
 
 function row(partial: Partial<TestStatsRow> & Pick<TestStatsRow, "fullName" | "shortName">): TestStatsRow {
   return {
+    index: 1,
     testcaseId: partial.shortName,
     avgAttempts: 1,
     avgDurationMs: 1000,

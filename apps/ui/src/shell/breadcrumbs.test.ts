@@ -3,6 +3,20 @@ import test from "node:test";
 
 import { breadcrumbsFor } from "./breadcrumbs.ts";
 
+test("testrun and timeline trails include the run identifier", () => {
+  const project = { label: "Lab", href: "/projects/1" };
+  const base = [
+    { label: "Projects", href: "/projects" },
+    project,
+    { label: "Testruns", href: "/projects/1/testruns" },
+    { label: "8059073712", href: "/projects/1/runs/8059073712" },
+  ];
+  assert.deepEqual(breadcrumbsFor("/projects/1/runs/8059073712", { project: "Lab" }), base);
+  assert.deepEqual(breadcrumbsFor("/projects/1/runs/8059073712/timeline", { project: "Lab" }), [
+    ...base, { label: "Timeline", href: "/projects/1/runs/8059073712/timeline" },
+  ]);
+});
+
 test("project edit trail uses the project name and keeps each path clickable", () => {
   assert.deepEqual(breadcrumbsFor("/projects/1/edit", { project: "Camelot QA Lab" }), [
     { label: "Projects", href: "/projects" },

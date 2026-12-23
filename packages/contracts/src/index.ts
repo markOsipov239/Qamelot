@@ -311,10 +311,13 @@ export {
   testHistorySchema,
   testStatsQuerySchema,
   testStatsSchema,
+  testStatsSortFields,
   testrunTimelineSchema,
   type TestHistory,
   type TestStats,
   type TestStatsQuery,
+  type TestStatsRow,
+  type TestStatsSortField,
   type TestrunTimeline,
 } from "./stats.js";
 export {

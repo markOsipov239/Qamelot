@@ -238,9 +238,9 @@ function Page({
           return <Typography>Page not found</Typography>;
         }
         if (page === "project-testrun-timeline") {
-          return <TestrunTimelinePage user={user} projectId={projectId} testRunId={testRunId} onNavigate={onNavigate} />;
+          return <TestrunTimelinePage user={user} projectId={projectId} testRunId={testRunId} search={search} onNavigate={onNavigate} />;
         }
-        return <TestrunResultsPage user={user} projectId={projectId} testRunId={testRunId} onNavigate={onNavigate} />;
+        return <TestrunResultsPage user={user} projectId={projectId} testRunId={testRunId} search={search} onNavigate={onNavigate} />;
       }
       if (page === "project-stats") {
         return (

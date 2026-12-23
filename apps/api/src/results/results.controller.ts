@@ -226,6 +226,10 @@ export class ResultsController {
       takeLast: query.takeLast ? Number(query.takeLast) : 50,
       skip: query.skip ? Number(query.skip) : 0,
       limit: query.limit ? Number(query.limit) : 50,
+      sort: query.sort,
+      direction: query.direction,
+      from: query.from || undefined,
+      to: query.to || undefined,
     });
     if (!parsed.success) {
       throw new BadRequestException("Invalid request");

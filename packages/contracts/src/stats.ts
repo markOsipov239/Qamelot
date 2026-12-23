@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const testStatsSortFields = ["index", "test", "avgTries", "avgDuration", "successRate", "lastRun", "lastSuccess"] as const;
+export type TestStatsSortField = (typeof testStatsSortFields)[number];
+
 export const testStatsQuerySchema = z.object({
   search: z.string().trim().max(500).optional().default(""),
   tag: z.string().trim().max(200).optional().default(""),
@@ -8,9 +11,16 @@ export const testStatsQuerySchema = z.object({
   takeLast: z.number().int().positive().max(500).optional().default(50),
   skip: z.number().int().nonnegative().optional().default(0),
   limit: z.number().int().positive().max(200).optional().default(50),
+  sort: z.enum(testStatsSortFields).default("index"),
+  direction: z.enum(["asc", "desc"]).default("asc"),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+}).refine((query) => !query.from || !query.to || Date.parse(query.from) < Date.parse(query.to), {
+  message: "Period end must follow its start",
 });
 
 export const testStatsRowSchema = z.object({
+  index: z.number().int().positive(),
   fullName: z.string(),
   shortName: z.string(),
   testcaseId: z.string(),

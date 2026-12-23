@@ -32,6 +32,8 @@ export function ResultDetail({
   onNavigate,
   onReview,
   onComment,
+  requestedAttempt,
+  onAttemptChange,
 }: {
   detail: TestResultDetail;
   canAct: boolean;
@@ -39,9 +41,12 @@ export function ResultDetail({
   onNavigate: (href: string) => void;
   onReview: (resolution: QaResolution) => void;
   onComment: (body: string) => void;
+  requestedAttempt?: number;
+  onAttemptChange?: (attempt: number) => void;
 }) {
   const retries = useMemo(() => orderedRetries(detail.retries), [detail.retries]);
-  const [attempt, setAttempt] = useState(() => defaultRetryAttempt(detail.retries));
+  const [localAttempt, setAttempt] = useState(() => defaultRetryAttempt(detail.retries));
+  const attempt = requestedAttempt ?? localAttempt;
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [selectedLogLine, setSelectedLogLine] = useState<number | null>(null);
   const [logText, setLogText] = useState("");
@@ -138,7 +143,10 @@ export function ResultDetail({
         onReview={onReview}
       />
       {retries.length > 0 ? (
-        <Tabs value={retry?.attempt ?? 1} onChange={(_event, value: number) => setAttempt(value)} variant="scrollable">
+        <Tabs value={retry?.attempt ?? 1} onChange={(_event, value: number) => {
+          setAttempt(value);
+          onAttemptChange?.(value);
+        }} variant="scrollable">
           {retries.map((item) => (
             <Tab key={item.attempt} value={item.attempt} label={`Try ${item.attempt}`} />
           ))}
