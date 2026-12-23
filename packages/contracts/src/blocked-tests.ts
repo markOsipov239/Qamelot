@@ -90,7 +90,10 @@ export type BlockedTaskBulkResult = z.infer<typeof blockedTaskBulkResultSchema>;
 
 export function shortTestName(fullName: string): string {
   const trimmed = fullName.trim();
-  const parts = trimmed.split(/[.#/]/).filter(Boolean);
+  if (trimmed.includes("::")) {
+    return trimmed.split("::").at(-1) || trimmed;
+  }
+  const parts = trimmed.split(/[.#/\\]/).filter(Boolean);
   return parts.at(-1) ?? trimmed;
 }
 
@@ -283,26 +286,50 @@ function blockedTestHistoryMatchesChip(item: BlockedTestHistoryItem, chip: strin
     .includes(needle);
 }
 
+export function blockedTestCoversName(blockedFullName: string, testFullName: string): boolean {
+  const blocked = blockedFullName.trim();
+  const test = testFullName.trim();
+  return blocked === test || test.startsWith(`${blocked}[`);
+}
+
+export function blockedTestCovers(
+  blocked: Pick<BlockedTest, "testcaseId" | "fullName" | "shortName">,
+  test: Pick<BlockedTest, "testcaseId" | "fullName" | "shortName">,
+): boolean {
+  if (blockedTestCoversName(blocked.fullName, test.fullName)) {
+    return true;
+  }
+  if (blocked.fullName.includes("[") || test.fullName.includes("[")) {
+    return false;
+  }
+  return (
+    (test.testcaseId !== "" && blocked.testcaseId === test.testcaseId) ||
+    blocked.shortName === test.shortName
+  );
+}
+
 export function relatedBlockedTestEvents(
   events: readonly BlockedTestHistoryItem[],
   test: Pick<BlockedTest, "testcaseId" | "fullName" | "shortName">,
 ): BlockedTestHistoryItem[] {
-  return events.filter(
-    (item) =>
-      (test.testcaseId !== "" && item.blockedTest.testcaseId === test.testcaseId) ||
-      item.blockedTest.fullName === test.fullName ||
-      item.blockedTest.shortName === test.shortName,
-  );
+  return events.filter((item) => blockedTestCovers(item.blockedTest, test) || blockedTestCovers(test, item.blockedTest));
 }
 
 export function blockedTestIsActive(
   tests: readonly BlockedTest[],
   test: Pick<BlockedTest, "testcaseId" | "fullName" | "shortName">,
 ): boolean {
-  return tests.some(
-    (item) =>
-      (test.testcaseId !== "" && item.testcaseId === test.testcaseId) ||
-      item.fullName === test.fullName ||
-      item.shortName === test.shortName,
-  );
+  return tests.some((item) => blockedTestCovers(item, test));
+}
+
+export function resultMatchesBlockedQuery(
+  tests: readonly BlockedTest[],
+  test: Pick<BlockedTest, "testcaseId" | "fullName" | "shortName">,
+  blocked: "true" | "false" | undefined,
+): boolean {
+  if (!blocked) {
+    return true;
+  }
+  const active = blockedTestIsActive(tests, test);
+  return blocked === "true" ? active : !active;
 }

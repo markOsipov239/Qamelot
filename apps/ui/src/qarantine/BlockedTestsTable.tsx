@@ -20,6 +20,7 @@ import { replaceShortTestName } from "@qamelot/contracts";
 import { LockOpen } from "lucide-react";
 import { useState } from "react";
 
+import { nameHoverHighlightSx } from "../nameHover";
 import { BranchFilterField } from "./BranchFilterField";
 import { CommentBox } from "./CommentBox";
 import { BranchFilterHelpButton } from "./BranchFilterHelp";
@@ -321,12 +322,7 @@ function TestNameTile({
         textDecoration: "none",
         cursor: href ? "pointer" : "default",
         maxWidth: "100%",
-        "&:hover": href
-          ? {
-              bgcolor: (theme) =>
-                theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.12)",
-            }
-          : undefined,
+        ...(href ? nameHoverHighlightSx : {}),
       }}
     >
       {name}

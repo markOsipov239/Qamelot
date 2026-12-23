@@ -14,11 +14,13 @@ export function TestrunList({
   canAct,
   canDelete,
   onRerun,
+  onOpen,
 }: {
   projectId: number;
   canAct: boolean;
   canDelete: boolean;
   onRerun: (run: Testrun) => void;
+  onOpen: (run: Testrun) => void;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<TestrunFilter>(emptyTestrunFilter);
@@ -79,6 +81,7 @@ export function TestrunList({
               canAct={canAct}
               canDelete={canDelete}
               onFilter={apply}
+              onOpen={onOpen}
               onRerun={onRerun}
               onCancel={(item) => {
                 if (window.confirm("This Testrun will be canceled. Are you sure?")) {

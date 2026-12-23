@@ -15,6 +15,10 @@ import { ProjectCreatePage } from "../projects/ProjectCreatePage";
 import { ProjectEditPage } from "../projects/ProjectEditPage";
 import { ProjectOverviewPage } from "../projects/ProjectOverviewPage";
 import { ProjectSectionPage } from "../projects/ProjectSectionPage";
+import { TestrunResultsPage } from "../results/TestrunResultsPage";
+import { TestrunTimelinePage } from "../results/TestrunTimelinePage";
+import { StatsPage } from "../stats/StatsPage";
+import { TestcasesPage } from "../testcases/TestcasesPage";
 import { TestrunsPage } from "../testruns/TestrunsPage";
 import { QarantineHistoryEventPage } from "../qarantine/QarantineHistoryEventPage";
 import { QarantineHistoryPage } from "../qarantine/QarantineHistoryPage";
@@ -31,8 +35,10 @@ import { surfacePadding } from "../theme/theme";
 import type { AppUser } from "../user/user";
 import { ChatPanel, ChatReveal } from "./ChatPanel";
 import {
+  chatModeAfterReveal,
   chatModes,
   chatPresentation,
+  chatRestoreMode,
   chatView,
   navModes,
   groupIdFromPath,
@@ -43,14 +49,17 @@ import {
   projectIdFromPath,
   statsTestcaseIdFromPath,
   testcaseIdFromPath,
+  testrunIdFromPath,
   qarantineHistoryEventIdFromPath,
   profileUserIdFromPath,
   userIdFromPath,
+  readChatRestore,
   readChatWidth,
   readCrown,
   readChoice,
   storageKeys,
   type ChatMode,
+  type ChatVisibleMode,
   type NavMode,
 } from "./layout";
 import { SideNav } from "./SideNav";
@@ -67,6 +76,9 @@ export function Shell({ user }: { user: AppUser }) {
   const [chatMode, setChatMode] = useState<ChatMode>(() =>
     readChoice(localStorage, storageKeys.chat, chatModes, "docked"),
   );
+  const [chatRestore, setChatRestore] = useState<ChatVisibleMode>(() =>
+    readChatRestore(localStorage, storageKeys.chatRestore),
+  );
   const [chatWidth, setChatWidth] = useState(() => readChatWidth(localStorage, storageKeys.chatWidth));
   const [crown, setCrown] = useState(() => readCrown(localStorage, storageKeys.crown));
   const page = pageForPath(path);
@@ -79,6 +91,11 @@ export function Shell({ user }: { user: AppUser }) {
   }
 
   function changeChat(mode: ChatMode) {
+    if (mode === "hidden" && chatMode !== "hidden") {
+      const restore = chatRestoreMode(chatMode, chatRestore);
+      localStorage.setItem(storageKeys.chatRestore, restore);
+      setChatRestore(restore);
+    }
     localStorage.setItem(storageKeys.chat, mode);
     setChatMode(mode);
   }
@@ -115,7 +132,9 @@ export function Shell({ user }: { user: AppUser }) {
           sx={{
             flex: 1,
             minWidth: 0,
-            overflow: "auto",
+            overflow: page === "project-testrun" ? "hidden" : "auto",
+            display: "flex",
+            flexDirection: "column",
             p: `${surfacePadding}px`,
           }}
         >
@@ -135,7 +154,7 @@ export function Shell({ user }: { user: AppUser }) {
             onNavigate={navigate}
           />
         ) : null}
-        {chat.reveal ? <ChatReveal onOpen={() => changeChat("overlay")} /> : null}
+        {chat.reveal ? <ChatReveal onOpen={() => changeChat(chatModeAfterReveal(chatRestore))} /> : null}
       </Box>
     </Box>
   );
@@ -211,7 +230,37 @@ function Page({
         return <QarantinePage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;
       }
       if (page === "project-testruns") {
-        return <TestrunsPage user={user} projectId={projectId} />;
+        return <TestrunsPage user={user} projectId={projectId} onNavigate={onNavigate} />;
+      }
+      if (page === "project-testrun" || page === "project-testrun-timeline") {
+        const testRunId = testrunIdFromPath(path);
+        if (!testRunId) {
+          return <Typography>Page not found</Typography>;
+        }
+        if (page === "project-testrun-timeline") {
+          return <TestrunTimelinePage user={user} projectId={projectId} testRunId={testRunId} onNavigate={onNavigate} />;
+        }
+        return <TestrunResultsPage user={user} projectId={projectId} testRunId={testRunId} onNavigate={onNavigate} />;
+      }
+      if (page === "project-stats") {
+        return (
+          <StatsPage
+            user={user}
+            projectId={projectId}
+            testcaseId={statsTestcaseIdFromPath(path) ?? undefined}
+            onNavigate={onNavigate}
+          />
+        );
+      }
+      if (page === "project-testcases") {
+        return (
+          <TestcasesPage
+            user={user}
+            projectId={projectId}
+            caseId={testcaseIdFromPath(path) ?? undefined}
+            onNavigate={onNavigate}
+          />
+        );
       }
       if (page === "project-qarantine-history") {
         return <QarantineHistoryPage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;
@@ -232,20 +281,7 @@ function Page({
         );
       }
       if (isProjectSectionPage(page)) {
-        return (
-          <ProjectSectionPage
-            user={user}
-            projectId={projectId}
-            title={pageTitle(page)}
-            detail={
-              page === "project-stats"
-                ? statsTestcaseIdFromPath(path) ?? undefined
-                : page === "project-testcases"
-                  ? testcaseIdFromPath(path) ?? undefined
-                  : undefined
-            }
-          />
-        );
+        return <ProjectSectionPage user={user} projectId={projectId} title={pageTitle(page)} />;
       }
       return <ProjectOverviewPage user={user} projectId={projectId} onNavigate={onNavigate} />;
     }

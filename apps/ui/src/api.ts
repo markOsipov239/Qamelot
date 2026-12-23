@@ -75,6 +75,26 @@ import {
   type TestrunListQuery,
   type TestrunStartResult,
   type TestrunStartWrite,
+  testcaseListSchema,
+  testcaseSchema,
+  testHistorySchema,
+  testResultDetailSchema,
+  testResultFacetsSchema,
+  testResultListSchema,
+  testResultSchema,
+  testStatsSchema,
+  testrunTimelineSchema,
+  type QaResolution,
+  type Testcase,
+  type TestcaseWrite,
+  type TestHistory,
+  type TestResult,
+  type TestResultDetail,
+  type TestResultFacets,
+  type TestResultList,
+  type TestResultListQuery,
+  type TestStats,
+  type TestrunTimeline,
 } from "@qamelot/contracts";
 
 async function readError(response: Response, fallback: string): Promise<string> {
@@ -734,4 +754,152 @@ export async function deleteTestrun(projectId: number, testRunId: string): Promi
   if (!response.ok) {
     throw new Error(await readError(response, "Could not delete the testrun"));
   }
+}
+
+export async function fetchTestrun(projectId: number, testRunId: string): Promise<Testrun> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the testrun"));
+  }
+  return testrunSchema.parse(await response.json());
+}
+
+export async function fetchTestrunResults(
+  projectId: number,
+  testRunId: string,
+  query: TestResultListQuery,
+): Promise<TestResultList> {
+  const params = new URLSearchParams();
+  if (query.statuses.length > 0) params.set("statuses", query.statuses.join(","));
+  if (query.runner) params.set("runner", query.runner);
+  if (query.thread) params.set("thread", query.thread);
+  if (query.tag) params.set("tag", query.tag);
+  if (query.search) params.set("search", query.search);
+  if (query.reviewed) params.set("reviewed", query.reviewed);
+  if (query.resolutions.length > 0) params.set("resolutions", query.resolutions.join(","));
+  if (query.retried) params.set("retried", query.retried);
+  if (query.blocked) params.set("blocked", query.blocked);
+  params.set("skip", String(query.skip));
+  params.set("limit", String(query.limit));
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/results?${params}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load test results"));
+  }
+  return testResultListSchema.parse(await response.json());
+}
+
+export async function fetchTestrunResultFacets(projectId: number, testRunId: string): Promise<TestResultFacets> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/result-facets`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load result filters"));
+  }
+  return testResultFacetsSchema.parse(await response.json());
+}
+
+export async function fetchTestrunResult(
+  projectId: number,
+  testRunId: string,
+  resultId: string,
+): Promise<TestResultDetail> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/results/${resultId}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the test result"));
+  }
+  return testResultDetailSchema.parse(await response.json());
+}
+
+export async function saveTestResultReview(
+  projectId: number,
+  testRunId: string,
+  resultId: string,
+  resolution: QaResolution,
+): Promise<TestResult> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/results/${resultId}/review`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ resolution }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not save the review"));
+  }
+  return testResultSchema.parse(await response.json());
+}
+
+export async function addTestResultComment(
+  projectId: number,
+  testRunId: string,
+  resultId: string,
+  body: string,
+): Promise<TestResultDetail> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/results/${resultId}/comments`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not add the comment"));
+  }
+  return testResultDetailSchema.parse(await response.json());
+}
+
+export async function fetchAttachmentText(projectId: number, attachmentId: string): Promise<string> {
+  const response = await fetch(`/api/v1/projects/${projectId}/attachments/${attachmentId}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the attachment"));
+  }
+  return response.text();
+}
+
+export async function fetchTestrunTimeline(projectId: number, testRunId: string): Promise<TestrunTimeline> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/timeline`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the timeline"));
+  }
+  return testrunTimelineSchema.parse(await response.json());
+}
+
+export async function fetchTestStats(projectId: number, search = ""): Promise<TestStats> {
+  const params = new URLSearchParams({ skip: "0", limit: "200" });
+  if (search) params.set("search", search);
+  const response = await fetch(`/api/v1/projects/${projectId}/stats?${params}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load stats"));
+  }
+  return testStatsSchema.parse(await response.json());
+}
+
+export async function fetchTestHistory(projectId: number, fullName: string): Promise<TestHistory> {
+  const response = await fetch(`/api/v1/projects/${projectId}/stats/history?fullName=${encodeURIComponent(fullName)}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load test history"));
+  }
+  return testHistorySchema.parse(await response.json());
+}
+
+export async function fetchTestcases(projectId: number): Promise<Testcase[]> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testcases`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load testcases"));
+  }
+  return testcaseListSchema.parse(await response.json()).cases;
+}
+
+export async function fetchTestcase(projectId: number, caseId: string): Promise<Testcase> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testcases/${encodeURIComponent(caseId)}`);
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not load the testcase"));
+  }
+  return testcaseSchema.parse(await response.json());
+}
+
+export async function createTestcase(projectId: number, input: TestcaseWrite): Promise<Testcase> {
+  const response = await fetch(`/api/v1/projects/${projectId}/testcases`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "Could not create the testcase"));
+  }
+  return testcaseSchema.parse(await response.json());
 }

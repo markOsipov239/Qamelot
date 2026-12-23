@@ -579,10 +579,10 @@ export function ChatReveal({ onOpen }: { onOpen: () => void }) {
       onBlur={() => setVisible(false)}
       sx={{
         position: "absolute",
-        top: 0,
+        bottom: 0,
         right: 0,
-        width: 56,
-        height: 56,
+        width: 72,
+        height: 72,
         zIndex: 3,
       }}
     >
@@ -592,15 +592,17 @@ export function ChatReveal({ onOpen }: { onOpen: () => void }) {
           onClick={onOpen}
           sx={{
             position: "absolute",
-            top: 8,
-            right: 8,
+            bottom: 12,
+            right: 12,
+            width: 44,
+            height: 44,
             opacity: visible ? 1 : 0,
             bgcolor: "background.paper",
             border: 1,
             borderColor: "divider",
           }}
         >
-          <MessageSquare size={16} aria-hidden />
+          <MessageSquare size={22} aria-hidden />
         </IconButton>
       </Tooltip>
     </Box>

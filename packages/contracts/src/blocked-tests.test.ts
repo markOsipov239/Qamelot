@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  blockedTestCoversName,
   blockedTestHasTask,
   blockedTestHistoryMatches,
   blockedTestIsActive,
+  resultMatchesBlockedQuery,
   blockedTestMatchesSearch,
   blockedTestWriteSchema,
   formatSearchChips,
@@ -45,6 +47,7 @@ test("the short name is the last segment of the full name", () => {
   assert.equal(shortTestName("com.lab.LoginTest.shouldOpen"), "shouldOpen");
   assert.equal(shortTestName("LoginTest#shouldOpen"), "shouldOpen");
   assert.equal(shortTestName("shouldOpen"), "shouldOpen");
+  assert.equal(shortTestName("tests/qamelot_debug/test_qamelot_debug.py::test_qamelot_debug_pass"), "test_qamelot_debug_pass");
 });
 
 test("editing the short name replaces only the last segment", () => {
@@ -105,4 +108,30 @@ test("history filter and related events use the blocked test fields", () => {
   assert.equal(blockedTestHistoryMatches(event, "missing"), false);
   assert.equal(relatedBlockedTestEvents([event], sample).length, 1);
   assert.equal(blockedTestIsActive([sample], sample), true);
+});
+
+test("a function block covers every parameter set and a param block covers only itself", () => {
+  const functionBlock = { ...sample, fullName: "tests/a.py::test_params", shortName: "test_params", testcaseId: "QD5" };
+  const paramBlock = {
+    ...sample,
+    id: "22222222-2222-4222-8222-222222222222",
+    fullName: "tests/a.py::test_params[fail]",
+    shortName: "test_params[fail]",
+    testcaseId: "QD5",
+  };
+  const passCase = { testcaseId: "QD5", fullName: "tests/a.py::test_params[pass]", shortName: "test_params[pass]" };
+  const failCase = { testcaseId: "QD5", fullName: "tests/a.py::test_params[fail]", shortName: "test_params[fail]" };
+  assert.equal(blockedTestCoversName(functionBlock.fullName, passCase.fullName), true);
+  assert.equal(blockedTestIsActive([functionBlock], passCase), true);
+  assert.equal(blockedTestIsActive([paramBlock], failCase), true);
+  assert.equal(blockedTestIsActive([paramBlock], passCase), false);
+});
+
+test("blocked result filter keeps quarantined or free tests", () => {
+  const free = { testcaseId: "QD1", fullName: "tests/a.py::test_pass", shortName: "test_pass" };
+  assert.equal(resultMatchesBlockedQuery([sample], sample, undefined), true);
+  assert.equal(resultMatchesBlockedQuery([sample], sample, "true"), true);
+  assert.equal(resultMatchesBlockedQuery([sample], sample, "false"), false);
+  assert.equal(resultMatchesBlockedQuery([sample], free, "true"), false);
+  assert.equal(resultMatchesBlockedQuery([sample], free, "false"), true);
 });

@@ -9,7 +9,7 @@ export function createDatabase(databaseUrl: string): { db: AppDatabase; pool: Po
   const pool = new Pool({
     connectionString: databaseUrl,
     connectionTimeoutMillis: 3000,
-    query_timeout: 3000,
+    query_timeout: 15000,
   });
   return { db: drizzle(pool, { schema }), pool };
 }

@@ -2,7 +2,7 @@ import { Box, Divider, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typo
 import { canViewProject, type Access, type Project } from "@qamelot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Crown, FolderKanban, PanelLeft, PanelLeftClose } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { fetchProjectIntegrations, fetchProjects } from "../api";
 import { ProjectAvatar } from "../projects/ProjectAvatar";
@@ -15,6 +15,8 @@ import {
   projectNavItems,
   projectSectionItems,
   readChoice,
+  readSelectedProjectId,
+  resolveNavProjectId,
   sectionStates,
   shellMetrics,
   sideNavSections,
@@ -42,7 +44,19 @@ export function SideNav({
   const width = mode === "full" ? shellMetrics.navFull : shellMetrics.navCompact;
   const toggleLabel = mode === "full" ? "Collapse" : "Expand";
   const projects = useQuery({ queryKey: ["projects"], queryFn: fetchProjects, retry: false });
-  const currentProjectId = projectIdFromPath(path);
+  const pathProjectId = projectIdFromPath(path);
+  const [rememberedProjectId, setRememberedProjectId] = useState(() =>
+    readSelectedProjectId(localStorage, storageKeys.selectedProject),
+  );
+  useEffect(() => {
+    if (pathProjectId == null) {
+      return;
+    }
+    localStorage.setItem(storageKeys.selectedProject, String(pathProjectId));
+    setRememberedProjectId(pathProjectId);
+  }, [pathProjectId]);
+  const visibleProjectIds = projects.data?.map((project) => project.id) ?? null;
+  const currentProjectId = resolveNavProjectId(pathProjectId, rememberedProjectId, visibleProjectIds);
   const currentProject = (projects.data ?? []).find((project) => project.id === currentProjectId);
   const showProjectSection = currentProjectId != null && canViewProject(access, currentProjectId);
   const projectIntegrations = useQuery({

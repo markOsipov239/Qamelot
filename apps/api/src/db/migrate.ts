@@ -328,6 +328,99 @@ const migrations = [
         ON testruns (project_id, id DESC)`,
     ],
   },
+  {
+    id: "014_runner_results",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS runner_tokens (
+        project_id integer PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+        token_hash text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE TABLE IF NOT EXISTS testcases (
+        id uuid PRIMARY KEY,
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        case_key text NOT NULL,
+        title text NOT NULL,
+        description text NOT NULL DEFAULT '',
+        team text NOT NULL DEFAULT '',
+        source text NOT NULL DEFAULT 'qamelot',
+        external_url text NOT NULL DEFAULT '',
+        external_id text NOT NULL DEFAULT '',
+        legacy_id text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (project_id, case_key)
+      )`,
+      `CREATE TABLE IF NOT EXISTS test_results (
+        id uuid PRIMARY KEY,
+        project_id integer NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+        test_run_id text NOT NULL REFERENCES testruns (id) ON DELETE CASCADE,
+        testcase_id text NOT NULL DEFAULT '',
+        case_id uuid REFERENCES testcases (id) ON DELETE SET NULL,
+        full_name text NOT NULL,
+        short_name text NOT NULL,
+        title text NOT NULL DEFAULT '',
+        status text NOT NULL CHECK (status IN ('WAITING', 'PROCESSING', 'SUCCESS', 'FAILURE', 'SKIPPED')),
+        attempts integer NOT NULL DEFAULT 0,
+        duration_ms integer,
+        expected_duration_ms integer NOT NULL DEFAULT 30000,
+        message text NOT NULL DEFAULT '',
+        runner text NOT NULL DEFAULT '',
+        thread text NOT NULL DEFAULT '',
+        tags jsonb NOT NULL,
+        reviewed boolean NOT NULL DEFAULT false,
+        resolution text NOT NULL DEFAULT 'Unreviewed',
+        lease_until timestamptz,
+        started_at timestamptz,
+        ended_at timestamptz,
+        UNIQUE (test_run_id, full_name)
+      )`,
+      `CREATE INDEX IF NOT EXISTS test_results_run_status
+        ON test_results (test_run_id, status)`,
+      `CREATE INDEX IF NOT EXISTS test_results_project_name
+        ON test_results (project_id, full_name)`,
+      `CREATE TABLE IF NOT EXISTS test_result_retries (
+        id uuid PRIMARY KEY,
+        result_id uuid NOT NULL REFERENCES test_results (id) ON DELETE CASCADE,
+        attempt integer NOT NULL,
+        status text NOT NULL,
+        duration_ms integer,
+        message text NOT NULL DEFAULT '',
+        runner text NOT NULL DEFAULT '',
+        thread text NOT NULL DEFAULT '',
+        history jsonb NOT NULL,
+        steps jsonb NOT NULL,
+        started_at timestamptz,
+        ended_at timestamptz,
+        UNIQUE (result_id, attempt)
+      )`,
+      `CREATE TABLE IF NOT EXISTS test_result_attachments (
+        id uuid PRIMARY KEY,
+        result_id uuid NOT NULL REFERENCES test_results (id) ON DELETE CASCADE,
+        attempt integer NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('log', 'text', 'image')),
+        file_name text NOT NULL,
+        content_type text NOT NULL,
+        size integer NOT NULL DEFAULT 0,
+        object_key text NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS test_result_comments (
+        id uuid PRIMARY KEY,
+        result_id uuid NOT NULL REFERENCES test_results (id) ON DELETE CASCADE,
+        author_id uuid NOT NULL REFERENCES users (id),
+        author_name text NOT NULL,
+        body text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )`,
+    ],
+  },
+  {
+    id: "015_resolution_names",
+    statements: [
+      `UPDATE test_results SET resolution = 'BrokenTest' WHERE resolution = 'NeedRepair'`,
+      `UPDATE test_results SET resolution = 'EnvironmentProblem' WHERE resolution = 'TechProblem'`,
+    ],
+  },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

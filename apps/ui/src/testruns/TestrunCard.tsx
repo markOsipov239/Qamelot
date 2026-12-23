@@ -62,6 +62,7 @@ export function TestrunCard({
   canAct,
   canDelete,
   onFilter,
+  onOpen,
   onRerun,
   onCancel,
   onDelete,
@@ -71,6 +72,7 @@ export function TestrunCard({
   canAct: boolean;
   canDelete: boolean;
   onFilter: (filter: TestrunFilter) => void;
+  onOpen: (run: Testrun) => void;
   onRerun: (run: Testrun) => void;
   onCancel: (run: Testrun) => void;
   onDelete: (run: Testrun) => void;
@@ -114,7 +116,10 @@ export function TestrunCard({
                 <StatusMark status={run.status} />
               </Box>
             </Tooltip>
-            <Typography sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, letterSpacing: 0.2 }}>
+            <Typography
+              onClick={() => onOpen(run)}
+              sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, letterSpacing: 0.2, cursor: "pointer" }}
+            >
               {run.id}
             </Typography>
           </Stack>

@@ -26,7 +26,15 @@ import type { TestrunFormDraft } from "./formState";
 import { StartTestrunDialog } from "./StartTestrunDialog";
 import { TestrunList } from "./TestrunList";
 
-export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: number }) {
+export function TestrunsPage({
+  user,
+  projectId,
+  onNavigate,
+}: {
+  user: AppUser;
+  projectId: number;
+  onNavigate: (href: string) => void;
+}) {
   const queryClient = useQueryClient();
   const { showAlert } = useAlerts();
   const [starting, setStarting] = useState(false);
@@ -210,6 +218,7 @@ export function TestrunsPage({ user, projectId }: { user: AppUser; projectId: nu
         projectId={projectId}
         canAct={canStart}
         canDelete={canAdmin}
+        onOpen={(run) => onNavigate(`/projects/${projectId}/runs/${run.id}`)}
         onRerun={(run: Testrun) => {
           setRerunSeed({ branch: run.branch, params: run.params });
           setStarting(true);

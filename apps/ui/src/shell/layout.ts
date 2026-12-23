@@ -38,6 +38,8 @@ export type Page =
   | "project-testcases"
   | "project-stats"
   | "project-testruns"
+  | "project-testrun"
+  | "project-testrun-timeline"
   | "users"
   | "user-new"
   | "user"
@@ -77,15 +79,20 @@ const projectEditPath = /^\/projects\/([^/]+)\/edit$/;
 const projectSectionPath = /^\/projects\/([^/]+)\/(qarantine|testcases|stats|testruns)$/;
 const statsTestPath = /^\/projects\/([^/]+)\/stats\/([^/]+)$/;
 const testcasePath = /^\/projects\/([^/]+)\/cases\/([^/]+)$/;
+const testrunPath = /^\/projects\/([^/]+)\/runs\/([^/]+)$/;
+const testrunTimelinePath = /^\/projects\/([^/]+)\/runs\/([^/]+)\/timeline$/;
 const qarantineHistoryPath = /^\/projects\/([^/]+)\/qarantine\/history$/;
 const qarantineHistoryEventPath = /^\/projects\/([^/]+)\/qarantine\/history\/([^/]+)$/;
 
 export const navModes = ["full", "compact"] as const;
 export const chatModes = ["docked", "overlay", "window", "hidden"] as const;
+export const chatVisibleModes = ["docked", "overlay", "window"] as const;
+export type ChatVisibleMode = (typeof chatVisibleModes)[number];
 
 export const storageKeys = {
   nav: "qamelot.shell.nav",
   chat: "qamelot.shell.chat",
+  chatRestore: "qamelot.shell.chatRestore",
   chatWidth: "qamelot.shell.chatWidth",
   chatWindow: "qamelot.shell.chatWindow",
   composerHeight: "qamelot.shell.composerHeight",
@@ -93,6 +100,7 @@ export const storageKeys = {
   projects: "qamelot.shell.projects",
   crown: "qamelot.shell.crown",
   chatDraft: "qamelot.shell.chatDraft",
+  selectedProject: "qamelot.shell.selectedProject",
 } as const;
 
 export const sectionStates = ["open", "closed"] as const;
@@ -188,6 +196,12 @@ export function pageForPath(pathname: string): Page {
   if (qarantineHistoryPath.test(pathname) && projectIdFromPath(pathname)) {
     return "project-qarantine-history";
   }
+  if (testrunTimelinePath.test(pathname) && projectIdFromPath(pathname)) {
+    return "project-testrun-timeline";
+  }
+  if (testrunIdFromPath(pathname) && projectIdFromPath(pathname)) {
+    return "project-testrun";
+  }
   if (statsTestcaseIdFromPath(pathname) && projectIdFromPath(pathname)) {
     return "project-stats";
   }
@@ -211,6 +225,29 @@ export function pageForPath(pathname: string): Page {
   return projectId ? "project" : "missing";
 }
 
+export function readSelectedProjectId(storage: Pick<Storage, "getItem">, key: string): number | null {
+  const raw = storage.getItem(key);
+  if (raw === null || raw.trim() === "") {
+    return null;
+  }
+  return parseProjectId(raw);
+}
+
+export function resolveNavProjectId(
+  pathProjectId: number | null,
+  rememberedProjectId: number | null,
+  visibleProjectIds: readonly number[] | null,
+): number | null {
+  const candidate = pathProjectId ?? rememberedProjectId;
+  if (candidate == null) {
+    return null;
+  }
+  if (visibleProjectIds && !visibleProjectIds.includes(candidate)) {
+    return null;
+  }
+  return candidate;
+}
+
 export function projectIdFromPath(pathname: string): number | null {
   const match =
     projectEditPath.exec(pathname) ??
@@ -218,6 +255,8 @@ export function projectIdFromPath(pathname: string): number | null {
     qarantineHistoryPath.exec(pathname) ??
     statsTestPath.exec(pathname) ??
     testcasePath.exec(pathname) ??
+    testrunTimelinePath.exec(pathname) ??
+    testrunPath.exec(pathname) ??
     projectSectionPath.exec(pathname) ??
     projectOverviewPath.exec(pathname);
   const id = match?.[1];
@@ -254,6 +293,13 @@ export function testcaseIdFromPath(pathname: string): string | null {
   return decodedPathId(pathname, testcasePath);
 }
 
+export function testrunIdFromPath(pathname: string): string | null {
+  const timeline = testrunTimelinePath.exec(pathname);
+  const match = timeline ?? testrunPath.exec(pathname);
+  const id = match?.[2];
+  return id && /^\d{1,16}$/.test(id) ? id : null;
+}
+
 export function pageTitle(page: Page): string {
   switch (page) {
     case "home":
@@ -284,6 +330,10 @@ export function pageTitle(page: Page): string {
       return "Stats";
     case "project-testruns":
       return "Testruns";
+    case "project-testrun":
+      return "Testrun";
+    case "project-testrun-timeline":
+      return "Timeline";
     case "users":
       return "Users";
     case "user-new":
@@ -382,7 +432,9 @@ export function isProjectSectionPage(page: Page): boolean {
     page === "project-qarantine-history-event" ||
     page === "project-testcases" ||
     page === "project-stats" ||
-    page === "project-testruns"
+    page === "project-testruns" ||
+    page === "project-testrun" ||
+    page === "project-testrun-timeline"
   );
 }
 
@@ -409,6 +461,18 @@ export function sideNavSections(access: {
     );
   }
   return [{ id: "admin", label: "Admin", items }];
+}
+
+export function chatRestoreMode(current: ChatMode, stored: ChatVisibleMode): ChatVisibleMode {
+  return current === "hidden" ? stored : current;
+}
+
+export function chatModeAfterReveal(restore: ChatVisibleMode): ChatMode {
+  return restore;
+}
+
+export function readChatRestore(storage: Pick<Storage, "getItem">, key: string): ChatVisibleMode {
+  return readChoice(storage, key, chatVisibleModes, "docked");
 }
 
 export function chatPresentation(configured: boolean, mode: ChatMode) {

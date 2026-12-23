@@ -196,6 +196,102 @@ export const testrunFormPresetFavorites = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.presetId] })],
 );
 
+export const runnerTokens = pgTable("runner_tokens", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const testcases = pgTable("testcases", {
+  id: uuid("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  caseKey: text("case_key").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  team: text("team").notNull().default(""),
+  source: text("source").notNull().default("qamelot"),
+  externalUrl: text("external_url").notNull().default(""),
+  externalId: text("external_id").notNull().default(""),
+  legacyId: text("legacy_id").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const testResults = pgTable("test_results", {
+  id: uuid("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  testRunId: text("test_run_id")
+    .notNull()
+    .references(() => testruns.id, { onDelete: "cascade" }),
+  testcaseId: text("testcase_id").notNull().default(""),
+  caseId: uuid("case_id"),
+  fullName: text("full_name").notNull(),
+  shortName: text("short_name").notNull(),
+  title: text("title").notNull().default(""),
+  status: text("status").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  durationMs: integer("duration_ms"),
+  expectedDurationMs: integer("expected_duration_ms").notNull().default(30000),
+  message: text("message").notNull().default(""),
+  runner: text("runner").notNull().default(""),
+  thread: text("thread").notNull().default(""),
+  tags: jsonb("tags").notNull(),
+  reviewed: boolean("reviewed").notNull().default(false),
+  resolution: text("resolution").notNull().default("Unreviewed"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+});
+
+export const testResultRetries = pgTable("test_result_retries", {
+  id: uuid("id").primaryKey(),
+  resultId: uuid("result_id")
+    .notNull()
+    .references(() => testResults.id, { onDelete: "cascade" }),
+  attempt: integer("attempt").notNull(),
+  status: text("status").notNull(),
+  durationMs: integer("duration_ms"),
+  message: text("message").notNull().default(""),
+  runner: text("runner").notNull().default(""),
+  thread: text("thread").notNull().default(""),
+  history: jsonb("history").notNull(),
+  steps: jsonb("steps").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+});
+
+export const testResultAttachments = pgTable("test_result_attachments", {
+  id: uuid("id").primaryKey(),
+  resultId: uuid("result_id")
+    .notNull()
+    .references(() => testResults.id, { onDelete: "cascade" }),
+  attempt: integer("attempt").notNull(),
+  kind: text("kind").notNull(),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull().default(0),
+  objectKey: text("object_key").notNull(),
+});
+
+export const testResultComments = pgTable("test_result_comments", {
+  id: uuid("id").primaryKey(),
+  resultId: uuid("result_id")
+    .notNull()
+    .references(() => testResults.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id")
+    .notNull()
+    .references(() => users.id),
+  authorName: text("author_name").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const testruns = pgTable("testruns", {
   id: text("id").primaryKey(),
   projectId: integer("project_id")

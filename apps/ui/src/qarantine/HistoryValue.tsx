@@ -1,6 +1,8 @@
 import { Box, Menu, MenuItem } from "@mui/material";
 import { useState, type ReactNode } from "react";
 
+import { nameHoverHighlightSx } from "../nameHover";
+
 export type HistoryValueAction = {
   id: string;
   label: string;
@@ -38,14 +40,10 @@ export function HistoryValue({
           px: 0.75,
           border: 0,
           borderRadius: 1,
-          bgcolor: "transparent",
           color: "inherit",
           font: "inherit",
           cursor: "pointer",
-          "&:hover": {
-            bgcolor: (theme) =>
-              theme.palette.mode === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.12)",
-          },
+          ...nameHoverHighlightSx,
         }}
       >
         {children}

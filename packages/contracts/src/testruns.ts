@@ -19,6 +19,8 @@ export const testrunProgressBarWidth = 220;
 export const testrunRunnerSchema = z.object({
   name: z.string(),
   threads: z.array(z.string()).default([]),
+  finished: z.boolean().optional(),
+  withError: z.boolean().optional(),
 });
 
 export const testrunSchema = z.object({

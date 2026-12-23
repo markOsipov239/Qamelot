@@ -1,6 +1,7 @@
 import "reflect-metadata";
 
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import type { NextFunction, Request, Response } from "express";
 import path from "node:path";
@@ -12,6 +13,7 @@ import { DrizzleAuthStore } from "./auth/drizzle-auth.store.js";
 import { hashPassword } from "./auth/password.js";
 import { AppModule } from "./app.module.js";
 import { readConfig } from "./config.js";
+import { objectStoreFromEnv } from "./objects/s3.js";
 import { createDatabase } from "./db/database.js";
 import { migrate } from "./db/migrate.js";
 import { DatabaseExceptionFilter } from "./db/database.filter.js";
@@ -54,13 +56,15 @@ async function main(): Promise<void> {
     }, 5000);
   }
 
-  const app = await NestFactory.create(
+  const app = await NestFactory.create<NestExpressApplication>(
     AppModule.register(db, pool, config.databaseUrl, logs, {
       baseUrl: config.agent.baseUrl,
       apiKey: config.agent.apiKey,
-    }),
+    }, objectStoreFromEnv(process.env)),
     { logger: false },
   );
+  app.useBodyParser("json", { limit: "20mb" });
+  app.useBodyParser("urlencoded", { extended: true, limit: "20mb" });
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new DatabaseExceptionFilter());
   app.use((request: Request, response: Response, next: NextFunction) => {

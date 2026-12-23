@@ -16,10 +16,17 @@ import { HealthController } from "./health.controller.js";
 import { IntegrationsController } from "./integrations/integrations.controller.js";
 import { IntegrationsStore } from "./integrations/integrations.store.js";
 import { LogFile } from "./logs/log-file.js";
+import type { ObjectStore } from "./objects/s3.js";
 import { DatabaseBrowser } from "./ops/database-browser.js";
 import { OpsController } from "./ops/ops.controller.js";
+import { ResultsController } from "./results/results.controller.js";
+import { ResultsStore } from "./results/results.store.js";
+import { RunnerController } from "./runner/runner.controller.js";
+import { RunnerTokensStore } from "./runner/runner-tokens.store.js";
 import { SearchFilterController } from "./search/search-filter.controller.js";
 import { SearchFilterStore } from "./search/search-filter.store.js";
+import { TestcasesController } from "./testcases/testcases.controller.js";
+import { TestcasesStore } from "./testcases/testcases.store.js";
 import { TestrunFormsController } from "./testrun-forms/testrun-forms.controller.js";
 import { TestrunFormsStore } from "./testrun-forms/testrun-forms.store.js";
 import { TestrunsController } from "./testruns/testruns.controller.js";
@@ -33,6 +40,7 @@ export class AppModule {
     databaseUrl: string,
     logs: LogFile,
     endpoint: LlmEndpoint,
+    objects: ObjectStore,
   ): DynamicModule {
     const auth = new AuthService(new DrizzleAuthStore(db), { verify: verifyPassword });
     const directory = new DirectoryStore(db);
@@ -41,6 +49,9 @@ export class AppModule {
     const blockedTests = new BlockedTestsStore(db);
     const testrunForms = new TestrunFormsStore(db);
     const testruns = new TestrunsStore(db);
+    const results = new ResultsStore(db, pool, testruns, objects, blockedTests);
+    const runnerTokens = new RunnerTokensStore(db);
+    const testcases = new TestcasesStore(db);
     return {
       module: AppModule,
       imports: [
@@ -56,6 +67,9 @@ export class AppModule {
         BlockedTestsController,
         TestrunFormsController,
         TestrunsController,
+        RunnerController,
+        ResultsController,
+        TestcasesController,
       ],
       providers: [
         { provide: AuthService, useValue: auth },
@@ -65,6 +79,9 @@ export class AppModule {
         { provide: BlockedTestsStore, useValue: blockedTests },
         { provide: TestrunFormsStore, useValue: testrunForms },
         { provide: TestrunsStore, useValue: testruns },
+        { provide: ResultsStore, useValue: results },
+        { provide: RunnerTokensStore, useValue: runnerTokens },
+        { provide: TestcasesStore, useValue: testcases },
         { provide: "PG_POOL", useValue: pool },
         { provide: "DATABASE_URL", useValue: databaseUrl },
         { provide: DatabaseBrowser, useValue: new DatabaseBrowser(pool) },

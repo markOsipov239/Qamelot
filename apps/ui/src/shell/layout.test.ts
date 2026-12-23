@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  chatModeAfterReveal,
   chatPresentation,
+  chatRestoreMode,
   chatWindowAfterMove,
   chatWindowAfterResize,
   chatWidthAfterDrag,
@@ -19,11 +21,14 @@ import {
   pageForPath,
   pageTitle,
   projectIdFromPath,
+  readSelectedProjectId,
+  resolveNavProjectId,
   statsTestcaseIdFromPath,
   testcaseIdFromPath,
   projectHasQamelotTms,
   projectNavItems,
   projectSectionItems,
+  readChatRestore,
   readChatWidth,
   sideNavSections,
   topNavItems,
@@ -72,6 +77,8 @@ test("admin routes open their pages", () => {
   assert.equal(statsTestcaseIdFromPath("/projects/1/stats/C12"), "C12");
   assert.equal(statsTestcaseIdFromPath("/projects/1/stats/C%2012"), "C 12");
   assert.equal(pageForPath("/projects/1/testruns"), "project-testruns");
+  assert.equal(pageForPath("/projects/1/runs/6178000606"), "project-testrun");
+  assert.equal(pageForPath("/projects/1/runs/6178000606/timeline"), "project-testrun-timeline");
   assert.equal(pageForPath("/admin/projects"), "missing");
   assert.equal(pageForPath("/projects/bb1f1c6f-c60a-4b6f-8ba6-f9153f5ef96c"), "missing");
   assert.equal(pageForPath("/admin/users"), "users");
@@ -114,6 +121,16 @@ test("project routes carry the project id and keep Projects selected", () => {
   assert.equal(navItemSelected("/projects/new", "/projects"), true);
   assert.equal(navItemSelected("/projects/1/edit", "/projects"), true);
   assert.equal(navItemSelected("/admin/users", "/projects"), false);
+});
+
+test("a visited project stays selected after leaving its pages", () => {
+  assert.equal(readSelectedProjectId({ getItem: () => null }, "qamelot.shell.selectedProject"), null);
+  assert.equal(readSelectedProjectId({ getItem: () => "7" }, "qamelot.shell.selectedProject"), 7);
+  assert.equal(readSelectedProjectId({ getItem: () => "nope" }, "qamelot.shell.selectedProject"), null);
+  assert.equal(resolveNavProjectId(7, 1, [1, 7]), 7);
+  assert.equal(resolveNavProjectId(null, 7, [1, 7]), 7);
+  assert.equal(resolveNavProjectId(null, 7, [1]), null);
+  assert.equal(resolveNavProjectId(null, null, [1, 7]), null);
 });
 
 test("an active project menu shows Qarantine, Stats and Testruns, and Testcases only with Qamelot TMS", () => {
@@ -172,6 +189,17 @@ test("a compact menu keeps labels in the tooltip", () => {
 test("a compact expandable section toggles instead of opening its page", () => {
   assert.equal(expandableNavSectionAction("inline"), "navigate");
   assert.equal(expandableNavSectionAction("tooltip"), "toggle");
+});
+
+test("hiding Merlin remembers the current visible mode and reveal restores it", () => {
+  assert.equal(chatRestoreMode("docked", "overlay"), "docked");
+  assert.equal(chatRestoreMode("window", "docked"), "window");
+  assert.equal(chatRestoreMode("hidden", "overlay"), "overlay");
+  assert.equal(chatModeAfterReveal("window"), "window");
+  assert.equal(chatModeAfterReveal("docked"), "docked");
+  assert.equal(readChatRestore({ getItem: () => null }, "qamelot.shell.chatRestore"), "docked");
+  assert.equal(readChatRestore({ getItem: () => "hidden" }, "qamelot.shell.chatRestore"), "docked");
+  assert.equal(readChatRestore({ getItem: () => "overlay" }, "qamelot.shell.chatRestore"), "overlay");
 });
 
 test("the chat panel appears only when the agent is configured", () => {

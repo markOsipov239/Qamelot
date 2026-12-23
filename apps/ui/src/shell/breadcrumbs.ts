@@ -74,6 +74,9 @@ export function breadcrumbsFor(path: string, names: BreadcrumbNames = {}): Bread
       if (testcaseId) {
         crumbs.push({ label: testcaseId, href: path });
       }
+    } else if (page === "project-testrun" || page === "project-testrun-timeline") {
+      crumbs.push({ label: "Testruns", href: `${projectHref}/testruns` });
+      crumbs.push({ label: pageTitle(page), href: path });
     } else if (isProjectSectionPage(page)) {
       crumbs.push({ label: pageTitle(page), href: path });
     }
