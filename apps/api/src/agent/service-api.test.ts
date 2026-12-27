@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   blockedTestHistoryMatches,
   blockedTestMatchesSearch,
+  defaultTestcaseFieldSections,
   type BlockedTest,
   type BlockedTestHistoryItem,
   type DirectoryUser,
@@ -18,6 +19,13 @@ import type { OpenSession } from "../auth/auth.service.js";
 import { DirectoryStore } from "../directory/directory.store.js";
 import { LogFile } from "../logs/log-file.js";
 import { ServiceApi } from "./service-api.js";
+
+const testcaseFieldSettings = {
+  testcaseFieldSections: defaultTestcaseFieldSections.map((section) => ({ ...section })),
+  testcaseCustomFields: [],
+  testcaseTeamOptions: [],
+  testcaseTagOptions: [],
+};
 
 const admin: OpenSession = {
   userId: "user-1",
@@ -248,13 +256,13 @@ function apiWith(projects: Project[], runs: Testrun[] = [finishedRun]) {
 
 test("участник видит только доступные проекты", async () => {
   const { api } = apiWith([
-    { id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" },
-    { id: 2, name: "Hidden", description: "", avatar: "", rules: "" },
+    { id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
+    { id: 2, name: "Hidden", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
   ]);
   const result = await api.call(member, "token", "list_projects", "{}");
   assert.deepEqual(result, {
     status: 200,
-    body: { projects: [{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" }] },
+    body: { projects: [{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings }] },
   });
 });
 
@@ -270,9 +278,9 @@ test("глобальный админ создаёт проект через и�
   const result = await api.call(admin, "token", "create_project", '{"name":"Lab"}');
   assert.deepEqual(result, {
     status: 200,
-    body: { id: 4, name: "Lab", description: "", avatar: "", rules: "" },
+    body: { id: 4, name: "Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
   });
-  assert.deepEqual(created, [{ id: 4, name: "Lab", description: "", avatar: "", rules: "" }]);
+  assert.deepEqual(created, [{ id: 4, name: "Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings }]);
 });
 
 test("удаление проекта принимает имя, если номер не передан", async () => {
@@ -315,7 +323,7 @@ test("участник не сохраняет фильтр логов", async (
 });
 
 test("поиск тестранов отдаёт прогоны проекта по фильтру", async () => {
-  const { api, listed } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" }]);
+  const { api, listed } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings }]);
   const result = await api.call(admin, "token", "list_testruns", '{"projectId":1,"statuses":["FINISHED"],"limit":1}');
   assert.deepEqual(result, { status: 200, body: { testruns: [finishedRun], hasMore: false } });
   assert.deepEqual(listed, [
@@ -336,8 +344,8 @@ test("поиск тестранов отдаёт прогоны проекта �
 
 test("участник не ищет тестраны чужого проекта", async () => {
   const { api, listed } = apiWith([
-    { id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" },
-    { id: 2, name: "Hidden", description: "", avatar: "", rules: "" },
+    { id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
+    { id: 2, name: "Hidden", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
   ]);
   assert.deepEqual(await api.call(member, "token", "list_testruns", '{"projectId":2}'), {
     status: 403,
@@ -356,19 +364,19 @@ test("поиск тестранов без проекта отклоняется
 });
 
 test("поиск карантина отдаёт заблокированные тесты по запросу", async () => {
-  const { api } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" }]);
+  const { api } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings }]);
   const result = await api.call(admin, "token", "list_blocked_tests", '{"projectId":1,"q":"core"}');
   assert.deepEqual(result, { status: 200, body: { tests: [blockedLogin] } });
 });
 
 test("история карантина фильтруется запросом", async () => {
-  const { api } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" }]);
+  const { api } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings }]);
   const result = await api.call(admin, "token", "list_blocked_test_history", '{"projectId":1,"q":"C12"}');
   assert.deepEqual(result, { status: 200, body: { events: [loginEditEvent, loginBlockEvent] } });
 });
 
 test("связанные события собираются по событию истории", async () => {
-  const { api } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" }]);
+  const { api } = apiWith([{ id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings }]);
   const result = await api.call(
     admin,
     "token",
@@ -380,8 +388,8 @@ test("связанные события собираются по событию
 
 test("участник не ищет карантин чужого проекта", async () => {
   const { api } = apiWith([
-    { id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "" },
-    { id: 2, name: "Hidden", description: "", avatar: "", rules: "" },
+    { id: 1, name: "Camelot QA Lab", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
+    { id: 2, name: "Hidden", description: "", avatar: "", rules: "", autoTestExportEnabled: false, autoTestExportFields: ["title", "steps", "automationStatus", "automatedTestName"], ...testcaseFieldSettings },
   ]);
   assert.deepEqual(await api.call(member, "token", "list_blocked_tests", '{"projectId":2}'), {
     status: 403,

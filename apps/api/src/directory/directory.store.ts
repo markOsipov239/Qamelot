@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  accessFrom,
   adminRoleKey,
   applyGroupGrantChanges,
   applyUserRoleChanges,
+  canManageGroup,
   normalizeProjectRole,
   projectAdminRoleKey,
   roleScopeLabel,
@@ -15,7 +15,8 @@ import {
   type GroupRecord,
   type GroupUpdate,
   type Project,
-  type ProjectRole,
+  type ProjectAccess,
+  type ProjectAccessWrite,
   type ProjectWrite,
   type UserProfile,
   type UserRoles,
@@ -38,6 +39,7 @@ import {
   sessions,
   users,
 } from "../db/schema.js";
+import { collectRoles, projectAccess } from "./project-access.js";
 
 export class UsernameTakenError extends Error {
   constructor() {
@@ -56,6 +58,12 @@ export class DirectoryStore {
       description: row.description,
       avatar: row.avatar,
       rules: row.rules,
+      autoTestExportEnabled: row.autoTestExportEnabled,
+      autoTestExportFields: row.autoTestExportFields as Project["autoTestExportFields"],
+      testcaseFieldSections: row.testcaseFieldSections as Project["testcaseFieldSections"],
+      testcaseCustomFields: row.testcaseCustomFields as Project["testcaseCustomFields"],
+      testcaseTeamOptions: row.testcaseTeamOptions,
+      testcaseTagOptions: row.testcaseTagOptions,
     }));
   }
 
@@ -78,14 +86,61 @@ export class DirectoryStore {
     const updated = await this.db.update(projects).set(input).where(eq(projects.id, id)).returning();
     const row = updated[0];
     return row
-      ? { id: row.id, name: row.name, description: row.description, avatar: row.avatar, rules: row.rules }
+      ? {
+          id: row.id, name: row.name, description: row.description, avatar: row.avatar, rules: row.rules,
+          autoTestExportEnabled: row.autoTestExportEnabled,
+          autoTestExportFields: row.autoTestExportFields as Project["autoTestExportFields"],
+          testcaseFieldSections: row.testcaseFieldSections as Project["testcaseFieldSections"],
+          testcaseCustomFields: row.testcaseCustomFields as Project["testcaseCustomFields"],
+          testcaseTeamOptions: row.testcaseTeamOptions,
+          testcaseTagOptions: row.testcaseTagOptions,
+        }
       : null;
   }
 
   async deleteProject(id: number): Promise<boolean> {
-    await this.db.delete(roleAssignments).where(eq(roleAssignments.projectId, id));
     const deleted = await this.db.delete(projects).where(eq(projects.id, id)).returning({ id: projects.id });
     return deleted.length > 0;
+  }
+
+  async getProjectAccess(projectId: number, actor: Access): Promise<ProjectAccess | null> {
+    const [project] = await this.db.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId));
+    if (!project) return null;
+    const people = await this.db.select({
+      id: users.id, displayName: users.displayName, username: users.username,
+    }).from(users).orderBy(asc(users.displayName), asc(users.username));
+    const allGroups = await this.listGroups();
+    const roles = await this.loadAssignments(people.map(({ id }) => id), allGroups);
+    return projectAccess(projectId, actor, people, allGroups, roles);
+  }
+
+  async setProjectAccess(projectId: number, input: ProjectAccessWrite, actor: Access): Promise<boolean> {
+    const { kind, id, role } = input;
+    return this.db.transaction(async (tx) => {
+      if (kind === "user") {
+        const [target] = await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for("update");
+        if (!target) return false;
+        await tx.delete(roleAssignments).where(and(
+          eq(roleAssignments.userId, id), eq(roleAssignments.scope, "project"), eq(roleAssignments.projectId, projectId),
+        ));
+        if (role) {
+          await tx.insert(roleAssignments).values({ id: randomUUID(), userId: id, projectId, scope: "project", roleKey: role });
+          await tx.insert(projectMembers).values({ projectId, userId: id }).onConflictDoNothing();
+        } else {
+          await tx.delete(projectMembers).where(and(eq(projectMembers.userId, id), eq(projectMembers.projectId, projectId)));
+        }
+      } else {
+        const [target] = await tx.select().from(groups).where(eq(groups.id, id)).for("update");
+        if (!target) return false;
+        const existing = await tx.select().from(groupGrants).where(eq(groupGrants.groupId, id));
+        if (!canManageGroup(actor, this.toGroup(target, [], existing))) return false;
+        await tx.delete(groupGrants).where(and(eq(groupGrants.groupId, id), eq(groupGrants.projectId, projectId)));
+        if (role) {
+          await tx.insert(groupGrants).values({ id: randomUUID(), groupId: id, projectId, globalAdmin: false, roleKey: role });
+        }
+      }
+      return true;
+    });
   }
 
   async projectRules(id: number): Promise<string> {
@@ -102,7 +157,7 @@ export class DirectoryStore {
         avatar: users.avatar,
       })
       .from(users);
-    const roles = await this.loadAssignments();
+    const roles = await this.loadAssignments(people.map(({ id }) => id));
     return people.map((person) => this.toDirectoryUser(person, roles.get(person.id) ?? emptyRoles()));
   }
 
@@ -135,7 +190,7 @@ export class DirectoryStore {
     if (!profile) {
       return null;
     }
-    const roles = await this.loadAssignments();
+    const roles = await this.loadAssignments([id]);
     return roles.get(id) ?? emptyRoles();
   }
 
@@ -220,13 +275,15 @@ export class DirectoryStore {
   }
 
   async setUserRoles(id: string, requested: UserRolesWrite, actor: Access): Promise<UserRoles | null> {
-    const current = await this.getUserRoles(id);
-    if (!current) {
+    const roles = await this.getUserRoles(id);
+    if (!roles) {
       return null;
     }
+    const current = { ...roles, ...roles.direct };
     const next = applyUserRoleChanges(current, requested, actor);
     await this.db.transaction(async (tx) => {
-      if (!current.superadmin) {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for("update");
+      if (!current.superadmin && next.globalAdmin !== current.globalAdmin) {
         await tx
           .delete(roleAssignments)
           .where(
@@ -264,6 +321,10 @@ export class DirectoryStore {
           );
       }
       const written = next.projects.filter((item) => managed.has(item.projectId));
+      const revoked = [...managed].filter((projectId) => !written.some((item) => item.projectId === projectId));
+      if (revoked.length) {
+        await tx.delete(projectMembers).where(and(eq(projectMembers.userId, id), inArray(projectMembers.projectId, revoked)));
+      }
       if (written.length > 0) {
         await tx.insert(roleAssignments).values(
           written.map((item) => ({
@@ -290,7 +351,7 @@ export class DirectoryStore {
     }
     await this.setUserRoles(
       userId,
-      { globalAdmin: enabled, projects: current.projects },
+      { globalAdmin: enabled, projects: current.direct?.projects ?? current.projects },
       {
         superadmin: true,
         globalAdmin: true,
@@ -306,13 +367,13 @@ export class DirectoryStore {
     if (!current) {
       return;
     }
-    const projects = current.projects.filter((item) => item.projectId !== projectId);
+    const projects = (current.direct ?? current).projects.filter((item) => item.projectId !== projectId);
     if (enabled) {
       projects.push({ projectId, role: projectAdminRoleKey });
     }
     await this.setUserRoles(
       userId,
-      { globalAdmin: current.globalAdmin, projects },
+      { globalAdmin: (current.direct ?? current).globalAdmin, projects },
       {
         superadmin: true,
         globalAdmin: true,
@@ -416,59 +477,14 @@ export class DirectoryStore {
     }
   }
 
-  private async loadAssignments(): Promise<Map<string, UserRoles>> {
-    const people = await this.db.select({ id: users.id }).from(users);
-    const roles = await this.db.select().from(roleAssignments);
-    const memberships = await this.db.select().from(groupMembers);
-    const grants = await this.db.select().from(groupGrants);
-    const result = new Map<string, UserRoles>();
-    for (const person of people) {
-      const assignments = roles
-        .filter((role) => role.userId === person.id)
-        .map((role) => ({
-          scope: role.scope as "global" | "group" | "project",
-          roleKey: role.roleKey,
-          groupId: role.groupId,
-          projectId: role.projectId,
-        }));
-      const groupIds = memberships.filter((item) => item.userId === person.id).map((item) => item.groupId);
-      for (const grant of grants.filter((item) => groupIds.includes(item.groupId))) {
-        if (grant.globalAdmin) {
-          assignments.push({ scope: "global", roleKey: adminRoleKey, groupId: null, projectId: null });
-        }
-        if (grant.projectId) {
-          assignments.push({
-            scope: "project",
-            roleKey: normalizeProjectRole(grant.roleKey ?? projectAdminRoleKey) ?? projectAdminRoleKey,
-            groupId: null,
-            projectId: grant.projectId,
-          });
-        }
-      }
-      const access = accessFrom(assignments);
-      const projectsForUser = new Map<number, ProjectRole>();
-      for (const assignment of assignments) {
-        if (assignment.scope !== "project" || !assignment.projectId) {
-          continue;
-        }
-        const role = normalizeProjectRole(assignment.roleKey);
-        if (!role) {
-          continue;
-        }
-        const previous = projectsForUser.get(assignment.projectId);
-        if (!previous || roleRank(role) > roleRank(previous)) {
-          projectsForUser.set(assignment.projectId, role);
-        }
-      }
-      result.set(person.id, {
-        superadmin: access.superadmin,
-        globalAdmin: access.globalAdmin,
-        projects: [...projectsForUser.entries()]
-          .sort((left, right) => left[0] - right[0])
-          .map(([projectId, role]) => ({ projectId, role })),
-      });
-    }
-    return result;
+  private async loadAssignments(userIds: string[], allGroups?: GroupRecord[]): Promise<Map<string, UserRoles>> {
+    if (!userIds.length) return new Map();
+    const [roles, members, assignedGroups] = await Promise.all([
+      this.db.select().from(roleAssignments).where(inArray(roleAssignments.userId, userIds)),
+      this.db.select().from(projectMembers).where(inArray(projectMembers.userId, userIds)),
+      allGroups ?? this.listGroups(),
+    ]);
+    return collectRoles(userIds, roles, members, assignedGroups);
   }
 
   private toDirectoryUser(
@@ -502,7 +518,7 @@ export class DirectoryStore {
         .filter((grant) => grant.groupId === group.id && grant.projectId)
         .map((grant) => ({
           projectId: grant.projectId as number,
-          role: normalizeProjectRole(grant.roleKey ?? projectAdminRoleKey) ?? projectAdminRoleKey,
+          role: normalizeProjectRole(grant.roleKey ?? projectAdminRoleKey) ?? "guest",
         })),
     };
   }
@@ -517,14 +533,4 @@ export class DirectoryStore {
 
 function emptyRoles(): UserRoles {
   return { superadmin: false, globalAdmin: false, projects: [] };
-}
-
-function roleRank(role: ProjectRole): number {
-  if (role === "admin") {
-    return 3;
-  }
-  if (role === "worker") {
-    return 2;
-  }
-  return 1;
 }

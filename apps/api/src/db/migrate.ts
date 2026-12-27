@@ -1,4 +1,19 @@
 import type { Pool } from "pg";
+import { testcaseMigration } from "./testcase-migration.js";
+import { testcaseOrderMigration } from "./testcase-order-migration.js";
+import { testcaseAutomationMigration } from "./testcase-automation-migration.js";
+import { testcaseSectionOrderMigration } from "./testcase-section-order-migration.js";
+import { testcaseStatusMigration } from "./testcase-status-migration.js";
+import { testcasePrefixMigration } from "./testcase-prefix-migration.js";
+import { testcaseProjectPrefixMigration } from "./testcase-project-prefix-migration.js";
+import { testcaseRootSectionNameMigration } from "./testcase-root-section-name-migration.js";
+import { testcaseRunnerIdMigration } from "./testcase-runner-id-migration.js";
+import { testcaseFieldsMigration } from "./testcase-fields-migration.js";
+import { testcaseFieldConfigMigration } from "./testcase-field-config-migration.js";
+import { projectBaseOptionMigration } from "./project-base-option-migration.js";
+import { testRunMigration } from "./test-run-migration.js";
+import { testcaseStepTemplateMigration } from "./testcase-step-template-migration.js";
+import { testcaseAuthorsMigration } from "./testcase-authors-migration.js";
 
 const migrations = [
   {
@@ -476,6 +491,55 @@ const migrations = [
       `CREATE INDEX IF NOT EXISTS llm_usage_user_time ON llm_token_usage(user_id, created_at)`,
     ],
   },
+  {
+    id: "020_project_cleanup",
+    statements: [
+      `DELETE FROM role_assignments a WHERE a.project_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = a.project_id)`,
+      `ALTER TABLE role_assignments ADD FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE`,
+      `ALTER TABLE search_filters ADD COLUMN project_id integer GENERATED ALWAYS AS (
+         CASE WHEN scope = 'qarantine' THEN (payload->>'projectId')::integer END
+       ) STORED`,
+      `DELETE FROM search_filters f WHERE f.project_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = f.project_id)`,
+      `ALTER TABLE search_filters ADD FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE`,
+      `CREATE TABLE attachment_cleanup (
+         object_key text PRIMARY KEY,
+         available_at timestamptz NOT NULL DEFAULT now(),
+         attempts integer NOT NULL DEFAULT 0
+       )`,
+      `CREATE INDEX attachment_cleanup_ready ON attachment_cleanup (available_at)`,
+      `CREATE INDEX test_result_attachments_key ON test_result_attachments (object_key)`,
+      `CREATE INDEX test_result_attachments_result ON test_result_attachments (result_id)`,
+      `CREATE INDEX test_result_comments_result ON test_result_comments (result_id)`,
+      `CREATE INDEX test_results_case ON test_results (case_id)`,
+      // Capture the exact keys even when a project or run deletes attachments by cascade.
+      `CREATE FUNCTION enqueue_attachment_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN
+         INSERT INTO attachment_cleanup (object_key) VALUES (OLD.object_key)
+         ON CONFLICT (object_key) DO NOTHING;
+         RETURN OLD;
+       END;
+       $$`,
+      `CREATE TRIGGER enqueue_attachment_cleanup AFTER DELETE ON test_result_attachments
+         FOR EACH ROW EXECUTE FUNCTION enqueue_attachment_cleanup()`,
+    ],
+  },
+  testcaseMigration,
+  testRunMigration,
+  testcaseOrderMigration,
+  testcaseAutomationMigration,
+  testcaseSectionOrderMigration,
+  testcaseStatusMigration,
+  testcasePrefixMigration,
+  testcaseProjectPrefixMigration,
+  testcaseRootSectionNameMigration,
+  testcaseRunnerIdMigration,
+  testcaseFieldsMigration,
+  testcaseFieldConfigMigration,
+  projectBaseOptionMigration,
+  testcaseStepTemplateMigration,
+  testcaseAuthorsMigration,
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

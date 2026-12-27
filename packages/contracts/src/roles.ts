@@ -5,11 +5,12 @@ export type RoleScope = (typeof roleScopes)[number];
 export const superadminRoleKey = "superadmin";
 export const adminRoleKey = "admin";
 export const projectAdminRoleKey = "admin";
+export const projectEditorRoleKey = "editor";
 export const projectWorkerRoleKey = "worker";
 export const projectGuestRoleKey = "guest";
 export const legacyProjectAdminRoleKey = "project-admin";
 
-export const projectRoles = [projectGuestRoleKey, projectWorkerRoleKey, projectAdminRoleKey] as const;
+export const projectRoles = [projectGuestRoleKey, projectWorkerRoleKey, projectEditorRoleKey, projectAdminRoleKey] as const;
 export type ProjectRole = (typeof projectRoles)[number];
 
 export function isSuperadmin(role: { scope: RoleScope; roleKey: string } | null): boolean {
@@ -28,7 +29,7 @@ export function normalizeProjectRole(roleKey: string): ProjectRole | null {
   if (roleKey === legacyProjectAdminRoleKey || roleKey === projectAdminRoleKey) {
     return projectAdminRoleKey;
   }
-  if (roleKey === projectWorkerRoleKey || roleKey === projectGuestRoleKey) {
+  if (roleKey === projectWorkerRoleKey || roleKey === projectGuestRoleKey || roleKey === projectEditorRoleKey) {
     return roleKey;
   }
   return null;
@@ -38,6 +39,7 @@ export type Access = {
   superadmin: boolean;
   globalAdmin: boolean;
   projectIds: number[];
+  editorProjectIds?: number[];
   workerProjectIds: number[];
   memberProjectIds: number[];
 };
@@ -49,38 +51,33 @@ export function accessFrom(assignments: readonly RoleAssignment[]): Access {
   const globalAdmin =
     superadmin ||
     assignments.some((assignment) => assignment.scope === "global" && assignment.roleKey === adminRoleKey);
-  const projectIds = uniqueIds(
-    assignments
-      .filter(
-        (assignment) =>
-          assignment.scope === "project" && isProjectAdminRole(assignment.roleKey) && assignment.projectId,
-      )
-      .map((assignment) => assignment.projectId as number),
-  );
-  const workerProjectIds = uniqueIds(
-    assignments
-      .filter((assignment) => {
-        if (assignment.scope !== "project" || !assignment.projectId) {
-          return false;
-        }
-        const role = normalizeProjectRole(assignment.roleKey);
-        return role === projectAdminRoleKey || role === projectWorkerRoleKey;
-      })
-      .map((assignment) => assignment.projectId as number),
-  );
-  const memberProjectIds = uniqueIds(
-    assignments
-      .filter(
-        (assignment) =>
-          assignment.scope === "project" && assignment.projectId && isProjectRole(assignment.roleKey),
-      )
-      .map((assignment) => assignment.projectId as number),
-  );
-  return { superadmin, globalAdmin, projectIds, workerProjectIds, memberProjectIds };
+  const resolved = resolveProjectRoles(assignments);
+  const idsAtLeast = (minimum: ProjectRole) =>
+    [...resolved].filter(([, role]) => projectRoles.indexOf(role) >= projectRoles.indexOf(minimum)).map(([id]) => id);
+  const editorProjectIds = idsAtLeast("editor");
+  return {
+    superadmin,
+    globalAdmin,
+    projectIds: idsAtLeast("admin"),
+    ...(editorProjectIds.length ? { editorProjectIds } : {}),
+    workerProjectIds: idsAtLeast("worker"),
+    memberProjectIds: [...resolved.keys()],
+  };
 }
 
-function uniqueIds(ids: number[]): number[] {
-  return [...new Set(ids)];
+/** A group grant takes precedence over a direct role. Across groups the highest grant wins. */
+export function resolveProjectRoles(assignments: readonly RoleAssignment[]): Map<number, ProjectRole> {
+  const direct = new Map<number, ProjectRole>();
+  const inherited = new Map<number, ProjectRole>();
+  for (const { scope, projectId, groupId, roleKey } of assignments) {
+    if (scope !== "project" || !projectId) continue;
+    const role = normalizeProjectRole(roleKey);
+    if (!role) continue;
+    const grants = groupId ? inherited : direct;
+    const previous = grants.get(projectId);
+    if (!previous || projectRoles.indexOf(role) > projectRoles.indexOf(previous)) grants.set(projectId, role);
+  }
+  return new Map([...direct, ...inherited]);
 }
 
 export function canOpenAdmin(access: Access): boolean {
@@ -99,15 +96,17 @@ export function canAdminProject(access: Access, projectId: number): boolean {
   return access.globalAdmin || access.projectIds.includes(projectId);
 }
 
+export function canEditTms(access: Access, projectId: number): boolean {
+  return canAdminProject(access, projectId) || Boolean(access.editorProjectIds?.includes(projectId));
+}
+
 export function canActInProject(access: Access, projectId: number): boolean {
-  return access.globalAdmin || access.workerProjectIds.includes(projectId) || access.projectIds.includes(projectId);
+  return canEditTms(access, projectId) || access.workerProjectIds.includes(projectId);
 }
 
 export function canViewProject(access: Access, projectId: number): boolean {
   return (
-    access.globalAdmin ||
-    access.projectIds.includes(projectId) ||
-    access.workerProjectIds.includes(projectId) ||
+    canActInProject(access, projectId) ||
     access.memberProjectIds.includes(projectId)
   );
 }
@@ -145,6 +144,11 @@ export function effectiveRole(
   context: RoleContext = {},
 ): RoleAssignment | null {
   const applicable = assignments.filter((assignment) => applies(assignment, context));
-  applicable.sort((left, right) => scopePriority[right.scope] - scopePriority[left.scope]);
+  applicable.sort((left, right) =>
+    scopePriority[right.scope] - scopePriority[left.scope] ||
+    Number(isSuperadmin(right)) - Number(isSuperadmin(left)) ||
+    Number(Boolean(right.groupId)) - Number(Boolean(left.groupId)) ||
+    projectRoles.indexOf(right.roleKey as ProjectRole) - projectRoles.indexOf(left.roleKey as ProjectRole),
+  );
   return applicable[0] ?? null;
 }

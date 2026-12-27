@@ -69,6 +69,7 @@ export const testrunStartParamSchema = z.object({
 });
 
 export const testrunStartWriteSchema = z.object({
+  tmsRunId: z.string().uuid().optional(),
   branch: z.string().trim().min(1).max(testrunBranchLimit),
   params: z.array(testrunStartParamSchema).max(testrunFormParamLimit),
 });

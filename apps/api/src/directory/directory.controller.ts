@@ -20,6 +20,7 @@ import {
   groupUpdateSchema,
   groupWriteSchema,
   parseProjectId,
+  projectAccessWriteSchema,
   projectWriteSchema,
   userRolesWriteSchema,
   userWriteSchema,
@@ -108,6 +109,39 @@ export class DirectoryController {
     const deleted = await this.directory.deleteProject(requireProjectId(rawId));
     if (!deleted) {
       throw new NotFoundException("Project not found");
+    }
+    return { ok: true };
+  }
+
+  @Get("projects/:id/access")
+  async projectAccess(@Headers("cookie") cookie: string | undefined, @Param("id") rawId: string) {
+    const { user } = await requireSession(this.auth, cookie);
+    const id = requireProjectId(rawId);
+    if (!canAdminProject(user.access, id)) throw new ForbiddenException("Project admin only");
+    const access = await this.directory.getProjectAccess(id, user.access);
+    if (!access) throw new NotFoundException("Project not found");
+    return access;
+  }
+
+  @Put("projects/:id/access")
+  async setProjectAccess(
+    @Headers("cookie") cookie: string | undefined,
+    @Param("id") rawId: string,
+    @Body() body: unknown,
+  ) {
+    const { user } = await requireSession(this.auth, cookie);
+    const id = requireProjectId(rawId);
+    if (!canAdminProject(user.access, id)) throw new ForbiddenException("Project admin only");
+    const parsed = projectAccessWriteSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Invalid role or collaborator");
+    const access = await this.directory.getProjectAccess(id, user.access);
+    if (!access) throw new NotFoundException("Project not found");
+    const { kind, id: targetId } = parsed.data;
+    const allowed = kind === "user"
+      ? access.users.some((item) => item.id === targetId)
+      : access.groups.some((item) => item.id === targetId && item.editable);
+    if (!allowed || !await this.directory.setProjectAccess(id, parsed.data, user.access)) {
+      throw new ForbiddenException("You cannot change access for this collaborator");
     }
     return { ok: true };
   }

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 
 import {
   claimBatchCount,
@@ -30,6 +29,7 @@ import {
   type TestResultRetry,
   type TestResultStatus,
   type TestResultStep,
+  type ProjectAutoTestExportField,
   type TestStats,
   type TestStatsQuery,
   type Testrun,
@@ -45,6 +45,7 @@ import {
   testResultRetries,
   testResults,
   testcases,
+  projects,
   testruns,
 } from "../db/schema.js";
 import { BlockedTestsStore } from "../blocked-tests/blocked-tests.store.js";
@@ -53,6 +54,7 @@ import { TestrunsStore } from "../testruns/testruns.store.js";
 import { historyAfterStatusWrite, historyAfterStepsWrite, visibleRetryHistory } from "./retryHistory.js";
 import { indexAndSortStatsRows } from "./statsSort.js";
 import { meanTestSuccessRate } from "./statsSummary.js";
+import { testcaseExportPatch } from "./testcase-export.js";
 
 type ResultRow = typeof testResults.$inferSelect;
 
@@ -238,6 +240,7 @@ export class ResultsStore {
         runner: input.runner || row.runner,
         thread: input.thread || row.thread,
         tags: input.tags.length > 0 ? input.tags : parseTags(row.tags),
+        testcaseExportedAt: nextStatus === "SUCCESS" ? row.testcaseExportedAt : null,
         testcaseId: normalizeTestcaseKey(input.testcaseId || row.testcaseId),
         caseId: await this.resolveCaseId(
           projectId,
@@ -249,6 +252,8 @@ export class ResultsStore {
         endedAt: done ? now : null,
       })
       .where(eq(testResults.id, row.id));
+    const [savedRow] = await this.db.select().from(testResults).where(eq(testResults.id, row.id)).limit(1);
+    if (savedRow) await this.autoExportIfEnabled(savedRow, attempt);
     await this.recount(projectId, testRunId);
     const updated = await this.get(projectId, testRunId, row.id);
     if (!updated) {
@@ -270,6 +275,8 @@ export class ResultsStore {
       throw new Error("Test result not found");
     }
     await this.saveRetrySteps(row.id, attempt, parseSteps(steps));
+    const [updated] = await this.db.select().from(testResults).where(eq(testResults.id, row.id)).limit(1);
+    if (updated) await this.autoExportIfEnabled(updated, attempt);
   }
 
   async saveAttachment(input: {
@@ -288,27 +295,23 @@ export class ResultsStore {
       throw new Error("Test result not found");
     }
     const id = randomUUID();
-    const objectKey = path.posix.join(
-      "projects",
-      String(input.projectId),
-      "runs",
-      input.testRunId,
-      row.id,
-      String(input.attempt),
-      input.fileName,
-    );
-    if (this.objects.enabled()) {
-      await this.objects.put(objectKey, input.body, input.contentType);
-    }
-    await this.db.insert(testResultAttachments).values({
-      id,
-      resultId: row.id,
-      attempt: input.attempt,
-      kind: input.kind,
-      fileName: input.fileName,
-      contentType: input.contentType,
-      size: input.body.length,
-      objectKey,
+    const objectKey = `projects/${input.projectId}/runs/${input.testRunId}/${row.id}/${input.attempt}/${id}`;
+    await this.db.transaction(async (tx) => {
+      // The FK holds the result until the upload commits. A concurrent delete
+      // either wins before PUT or cascades through the new attachment.
+      await tx.insert(testResultAttachments).values({
+        id,
+        resultId: row.id,
+        attempt: input.attempt,
+        kind: input.kind,
+        fileName: input.fileName,
+        contentType: input.contentType,
+        size: input.body.length,
+        objectKey,
+      });
+      if (this.objects.enabled()) {
+        await this.objects.put(objectKey, input.body, input.contentType);
+      }
     });
     return { id, fileName: input.fileName, kind: input.kind };
   }
@@ -429,6 +432,40 @@ export class ResultsStore {
         createdAt: comment.createdAt.toISOString(),
       })),
     };
+  }
+
+  async exportToTestcase(
+    projectId: number,
+    testRunId: string,
+    resultId: string,
+    attempt: number,
+    fields: readonly ProjectAutoTestExportField[],
+  ): Promise<string | null> {
+    const row = await this.findResult(projectId, testRunId, resultId, "");
+    if (!row?.caseId) return null;
+    const retries = await this.db.select().from(testResultRetries)
+      .where(and(eq(testResultRetries.resultId, row.id), eq(testResultRetries.attempt, attempt))).limit(1);
+    const retry = retries[0];
+    if (!retry) return null;
+    const patch = testcaseExportPatch(toResult(row), parseSteps(retry.steps), fields);
+    if (Object.keys(patch).length === 0) return null;
+    const updated = await this.db.update(testcases).set({ ...patch, updatedAt: new Date() }).where(and(
+      eq(testcases.projectId, projectId), eq(testcases.id, row.caseId),
+    )).returning({ id: testcases.id });
+    if (!updated.length) return null;
+    const exportedAt = new Date();
+    await this.db.update(testResults).set({ testcaseExportedAt: exportedAt })
+      .where(and(eq(testResults.projectId, projectId), eq(testResults.testRunId, testRunId), eq(testResults.id, resultId)));
+    return exportedAt.toISOString();
+  }
+
+  private async autoExportIfEnabled(row: ResultRow, attempt: number): Promise<void> {
+    if (row.status !== "SUCCESS" || !row.caseId) return;
+    const [project] = await this.db.select({ enabled: projects.autoTestExportEnabled, fields: projects.autoTestExportFields })
+      .from(projects).where(eq(projects.id, row.projectId)).limit(1);
+    if (!project?.enabled) return;
+    await this.exportToTestcase(row.projectId, row.testRunId, row.id, attempt,
+      project.fields as ProjectAutoTestExportField[]);
   }
 
   async review(projectId: number, testRunId: string, resultId: string, resolution: QaResolution): Promise<TestResult | null> {
@@ -737,21 +774,23 @@ export class ResultsStore {
         startedAt: patch.startedAt ?? new Date(),
         endedAt: patch.endedAt ?? null,
       });
-      return;
+    } else {
+      await this.db
+        .update(testResultRetries)
+        .set({
+          status: patch.status ?? existing[0].status,
+          durationMs: patch.durationMs ?? existing[0].durationMs,
+          message: patch.message ?? existing[0].message,
+          runner: patch.runner ?? existing[0].runner,
+          thread: patch.thread ?? existing[0].thread,
+          history,
+          startedAt: patch.startedAt ?? existing[0].startedAt,
+          endedAt: patch.endedAt === undefined ? existing[0].endedAt : patch.endedAt,
+        })
+        .where(eq(testResultRetries.id, existing[0].id));
     }
-    await this.db
-      .update(testResultRetries)
-      .set({
-        status: patch.status ?? existing[0].status,
-        durationMs: patch.durationMs ?? existing[0].durationMs,
-        message: patch.message ?? existing[0].message,
-        runner: patch.runner ?? existing[0].runner,
-        thread: patch.thread ?? existing[0].thread,
-        history,
-        startedAt: patch.startedAt ?? existing[0].startedAt,
-        endedAt: patch.endedAt === undefined ? existing[0].endedAt : patch.endedAt,
-      })
-      .where(eq(testResultRetries.id, existing[0].id));
+    const [result] = await this.db.select().from(testResults).where(eq(testResults.id, resultId)).limit(1);
+    if (result) await this.autoExportIfEnabled(result, attempt);
   }
 
   private async saveRetrySteps(resultId: string, attempt: number, steps: TestResultStep[]): Promise<void> {
@@ -788,7 +827,9 @@ export class ResultsStore {
     const existing = await this.db
       .select({ id: testcases.id })
       .from(testcases)
-      .where(and(eq(testcases.projectId, projectId), or(eq(testcases.caseKey, key), eq(testcases.legacyId, key))))
+      .where(and(eq(testcases.projectId, projectId), or(
+        eq(testcases.caseKey, key), eq(testcases.externalId, key), eq(testcases.runnerTestId, key),
+      )))
       .limit(1);
     if (existing[0]) {
       return existing[0].id;
@@ -806,7 +847,7 @@ export class ResultsStore {
         source: "qamelot",
         externalUrl: "",
         externalId: "",
-        legacyId: key,
+        runnerTestId: key,
         createdAt: now,
         updatedAt: now,
       });
@@ -861,6 +902,7 @@ function toResult(row: ResultRow): TestResult {
     tags: parseTags(row.tags),
     reviewed: row.reviewed,
     resolution: asResolution(row.resolution),
+    testcaseExportedAt: row.testcaseExportedAt?.toISOString() ?? null,
     startedAt: row.startedAt ? row.startedAt.toISOString() : null,
     endedAt: row.endedAt ? row.endedAt.toISOString() : null,
   };

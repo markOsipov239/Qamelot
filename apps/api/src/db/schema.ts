@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { TestcaseBaseOption, TestcaseCustomField, TestcaseFieldSection, TestcaseStep } from "@qamelot/contracts";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey(),
@@ -28,7 +30,7 @@ export const roleAssignments = pgTable("role_assignments", {
   scope: text("scope").notNull(),
   roleKey: text("role_key").notNull(),
   groupId: uuid("group_id"),
-  projectId: integer("project_id"),
+  projectId: integer("project_id").references(() => projects.id, { onDelete: "cascade" }),
 });
 
 export const agentSettings = pgTable("agent_settings", {
@@ -44,6 +46,17 @@ export const projects = pgTable("projects", {
   description: text("description").notNull().default(""),
   avatar: text("avatar").notNull().default(""),
   rules: text("rules").notNull().default(""),
+  autoTestExportEnabled: boolean("auto_test_export_enabled").notNull().default(false),
+  autoTestExportFields: jsonb("auto_test_export_fields").$type<string[]>().notNull()
+    .default(["title", "steps", "automationStatus", "automatedTestName"]),
+  testcaseKeyPrefix: text("testcase_key_prefix"),
+  testcaseRootSectionName: text("testcase_root_section_name").notNull().default("All cases"),
+  testcaseFieldSections: jsonb("testcase_field_sections").$type<TestcaseFieldSection[]>().notNull()
+    .default([{ id: "general", name: "General", visible: true }, { id: "automation", name: "Automation", visible: true },
+      { id: "source", name: "Source", visible: true }, { id: "other", name: "Other", visible: true }]),
+  testcaseCustomFields: jsonb("testcase_custom_fields").$type<TestcaseCustomField[]>().notNull().default([]),
+  testcaseTeamOptions: jsonb("testcase_team_options").$type<TestcaseBaseOption[]>().notNull().default([]),
+  testcaseTagOptions: jsonb("testcase_tag_options").$type<TestcaseBaseOption[]>().notNull().default([]),
 });
 
 export const projectIdCounter = pgTable("project_id_counter", {
@@ -96,6 +109,9 @@ export const searchFilters = pgTable("search_filters", {
   scope: text("scope").notNull(),
   name: text("name").notNull().default(""),
   payload: jsonb("payload").notNull(),
+  projectId: integer("project_id")
+    .generatedAlwaysAs(sql`CASE WHEN scope = 'qarantine' THEN (payload->>'projectId')::integer END`)
+    .references(() => projects.id, { onDelete: "cascade" }),
   createdBy: uuid("created_by")
     .notNull()
     .references(() => users.id),
@@ -205,22 +221,57 @@ export const runnerTokens = pgTable("runner_tokens", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const testcaseSections = pgTable("testcase_sections", {
+  id: uuid("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  name: text("name").notNull(),
+  caseKeyPrefix: text("case_key_prefix"),
+});
+
+export const testcaseKeyCounters = pgTable("testcase_key_counters", {
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  prefix: text("prefix").notNull(),
+  lastIssued: integer("last_issued").notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.projectId, table.prefix] })]);
+
 export const testcases = pgTable("testcases", {
   id: uuid("id").primaryKey(),
   projectId: integer("project_id")
     .notNull()
     .references(() => projects.id, { onDelete: "cascade" }),
   caseKey: text("case_key").notNull(),
+  sectionId: uuid("section_id"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  preconditions: text("preconditions").notNull().default(""),
+  steps: jsonb("steps").$type<TestcaseStep[]>().notNull().default([]),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  customFields: jsonb("custom_fields").$type<Record<string, string | string[] | boolean>>().notNull().default({}),
   title: text("title").notNull(),
   description: text("description").notNull().default(""),
   team: text("team").notNull().default(""),
   source: text("source").notNull().default("qamelot"),
   externalUrl: text("external_url").notNull().default(""),
   externalId: text("external_id").notNull().default(""),
-  legacyId: text("legacy_id").notNull().default(""),
+  runnerTestId: text("runner_test_id").notNull().default(""),
+  automationStatus: text("automation_status").notNull().default("manual"),
+  status: text("status").notNull().default("draft"),
+  automatedTestName: text("automated_test_name").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const testcaseStepTemplates = pgTable("testcase_step_templates", {
+  id: uuid("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  step: jsonb("step").$type<TestcaseStep>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [uniqueIndex("testcase_step_templates_project_name").on(table.projectId, table.name)]);
 
 export const testResults = pgTable("test_results", {
   id: uuid("id").primaryKey(),
@@ -245,6 +296,7 @@ export const testResults = pgTable("test_results", {
   tags: jsonb("tags").notNull(),
   reviewed: boolean("reviewed").notNull().default(false),
   resolution: text("resolution").notNull().default("Unreviewed"),
+  testcaseExportedAt: timestamp("testcase_exported_at", { withTimezone: true }),
   leaseUntil: timestamp("lease_until", { withTimezone: true }),
   startedAt: timestamp("started_at", { withTimezone: true }),
   endedAt: timestamp("ended_at", { withTimezone: true }),
@@ -295,6 +347,7 @@ export const testResultComments = pgTable("test_result_comments", {
 
 export const testruns = pgTable("testruns", {
   id: text("id").primaryKey(),
+  tmsRunId: uuid("tms_run_id"),
   projectId: integer("project_id")
     .notNull()
     .references(() => projects.id, { onDelete: "cascade" }),

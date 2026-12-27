@@ -134,8 +134,8 @@ export class DrizzleAuthStore implements AuthStore, SuperadminStore {
         if (grant.projectId) {
           assignments.push({
             scope: "project",
-            roleKey: normalizeProjectRole(grant.roleKey ?? projectAdminRoleKey) ?? projectAdminRoleKey,
-            groupId: null,
+            roleKey: normalizeProjectRole(grant.roleKey ?? projectAdminRoleKey) ?? "guest",
+            groupId: grant.groupId,
             projectId: grant.projectId,
           });
         }

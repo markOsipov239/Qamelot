@@ -6,7 +6,7 @@ import { deleteUser, fetchProjects, fetchUser, fetchUserRoles, saveUser, saveUse
 import { DataError } from "../DataError";
 import { headingGap } from "../theme/theme";
 import type { AppUser } from "../user/user";
-import { emptyRoleDraft, roleDraftFrom, rolesFromDraft } from "./RoleFields";
+import { directRoleDraft, emptyRoleDraft, rolesFromDraft } from "./RoleFields";
 import { emptyUser, UserForm, type UserDraft } from "./UserForm";
 
 export function UserEditPage({
@@ -39,7 +39,7 @@ export function UserEditPage({
 
   useEffect(() => {
     if (roles.data) {
-      setRoleDraft(roleDraftFrom(roles.data.globalAdmin, roles.data.projects));
+      setRoleDraft(directRoleDraft(roles.data));
     }
   }, [roles.data]);
 
@@ -57,6 +57,8 @@ export function UserEditPage({
       await queryClient.invalidateQueries({ queryKey: ["users"] });
       await queryClient.invalidateQueries({ queryKey: ["user", userId] });
       await queryClient.invalidateQueries({ queryKey: ["user-roles", userId] });
+      await queryClient.invalidateQueries({ queryKey: ["project-access"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
       onNavigate("/admin/users");
     },
   });

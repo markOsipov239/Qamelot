@@ -75,6 +75,7 @@ import {
   testcaseSchema,
   testHistorySchema,
   testResultDetailSchema,
+  testResultTestcaseExportSchema,
   testResultFacetsSchema,
   testResultListSchema,
   testResultSchema,
@@ -87,6 +88,7 @@ import {
   type TestHistoryQuery,
   type TestResult,
   type TestResultDetail,
+  type ProjectAutoTestExportField,
   type TestResultFacets,
   type TestResultList,
   type TestResultListQuery,
@@ -195,6 +197,12 @@ export async function saveProject(project: ProjectWrite & { id?: number }): Prom
       description: project.description,
       avatar: project.avatar,
       rules: project.rules,
+      autoTestExportEnabled: project.autoTestExportEnabled,
+      autoTestExportFields: project.autoTestExportFields,
+      testcaseFieldSections: project.testcaseFieldSections,
+      testcaseCustomFields: project.testcaseCustomFields,
+      testcaseTeamOptions: project.testcaseTeamOptions,
+      testcaseTagOptions: project.testcaseTagOptions,
     }),
   });
   if (!response.ok) {
@@ -821,6 +829,24 @@ export async function addTestResultComment(
     throw new Error(await readError(response, "Could not add the comment"));
   }
   return testResultDetailSchema.parse(await response.json());
+}
+
+export async function exportTestResultToTestcase(
+  projectId: number,
+  testRunId: string,
+  resultId: string,
+  attempt: number,
+  fields: ProjectAutoTestExportField[],
+): Promise<string> {
+  const parsed = testResultTestcaseExportSchema.parse({ attempt, fields });
+  const response = await fetch(`/api/v1/projects/${projectId}/testruns/${testRunId}/results/${resultId}/testcase-export`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(parsed),
+  });
+  if (!response.ok) throw new Error(await readError(response, "Could not export the test result to the testcase"));
+  const result = await response.json() as { exportedAt: string };
+  return result.exportedAt;
 }
 
 export async function fetchAttachmentText(projectId: number, attachmentId: string): Promise<string> {

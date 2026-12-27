@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { projectAutoTestExportFields } from "./projects.js";
 
 export const testResultStatuses = ["WAITING", "PROCESSING", "SUCCESS", "FAILURE", "SKIPPED"] as const;
 export type TestResultStatus = (typeof testResultStatuses)[number];
@@ -106,6 +107,7 @@ export const testResultSchema = z.object({
   tags: z.array(z.string()),
   reviewed: z.boolean(),
   resolution: z.enum(qaResolutions),
+  testcaseExportedAt: z.string().nullable().default(null),
   startedAt: z.string().nullable(),
   endedAt: z.string().nullable(),
 });
@@ -151,6 +153,11 @@ export const testResultCommentWriteSchema = z.object({
   body: z.string().trim().min(1).max(testResultCommentLimit),
 });
 
+export const testResultTestcaseExportSchema = z.object({
+  attempt: z.number().int().positive(),
+  fields: z.array(z.enum(projectAutoTestExportFields)).min(1).max(projectAutoTestExportFields.length),
+}).strict();
+
 export const testResultRunnerFacetSchema = z.object({
   runner: z.string(),
   threads: z.array(z.string()),
@@ -169,6 +176,7 @@ export type TestResultDetail = z.infer<typeof testResultDetailSchema>;
 export type TestResultListQuery = z.infer<typeof testResultListQuerySchema>;
 export type TestResultReviewWrite = z.infer<typeof testResultReviewWriteSchema>;
 export type TestResultCommentWrite = z.infer<typeof testResultCommentWriteSchema>;
+export type TestResultTestcaseExport = z.infer<typeof testResultTestcaseExportSchema>;
 export type TestResultRunnerFacet = z.infer<typeof testResultRunnerFacetSchema>;
 export type TestResultFacets = z.infer<typeof testResultFacetsSchema>;
 

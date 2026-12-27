@@ -54,6 +54,12 @@ export function ProjectEditPage({
         description: project.description,
         avatar: project.avatar,
         rules: project.rules,
+        autoTestExportEnabled: project.autoTestExportEnabled,
+        autoTestExportFields: project.autoTestExportFields,
+        testcaseFieldSections: project.testcaseFieldSections,
+        testcaseCustomFields: project.testcaseCustomFields,
+        testcaseTeamOptions: project.testcaseTeamOptions,
+        testcaseTagOptions: project.testcaseTagOptions,
       });
     }
   }, [project]);

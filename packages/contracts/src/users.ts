@@ -44,12 +44,6 @@ export const userProfileSchema = z.object({
   email: userEmailSchema.optional(),
 });
 
-export const userRolesSchema = z.object({
-  superadmin: z.boolean(),
-  globalAdmin: z.boolean(),
-  projects: z.array(userProjectRoleSchema),
-});
-
 export const createUserSchema = z.object({
   username: z.string().trim().min(1).max(userNameLimit),
   password: z.string().min(1).max(userPasswordLimit),
@@ -70,6 +64,44 @@ export const userRolesWriteSchema = z.object({
   globalAdmin: z.boolean(),
   projects: z.array(userProjectRoleSchema),
 });
+
+export const userRolesSchema = userRolesWriteSchema.extend({
+  superadmin: z.boolean(),
+  direct: userRolesWriteSchema.optional(),
+  groups: z.array(z.object({ id: z.string().uuid(), name: z.string() })).optional(),
+});
+
+export const projectAccessWriteSchema = z.object({
+  kind: z.enum(["user", "group"]),
+  id: z.string().uuid(),
+  role: projectRoleSchema.nullable(),
+});
+
+export const projectAccessSchema = z.object({
+  users: z.array(z.object({
+    id: z.string().uuid(),
+    username: z.string(),
+    displayName: z.string(),
+    role: projectRoleSchema.nullable(),
+    effective: z.union([projectRoleSchema, z.enum(["superadmin", "globalAdmin"])]).nullable(),
+    global: z.boolean(),
+    groups: z.array(z.object({
+      name: z.string(),
+      role: z.union([projectRoleSchema, z.literal("globalAdmin")]),
+    })),
+  })),
+  groups: z.array(z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    members: z.number().int().nonnegative(),
+    role: projectRoleSchema.nullable(),
+    global: z.boolean(),
+    editable: z.boolean(),
+  })),
+});
+
+export type ProjectAccess = z.infer<typeof projectAccessSchema>;
+export type ProjectAccessWrite = z.infer<typeof projectAccessWriteSchema>;
 
 export const globalAdminSchema = z.object({
   globalAdmin: z.boolean(),
@@ -167,13 +199,10 @@ function nextGlobalAdmin(current: UserRoles, requested: boolean, actor: Access):
 }
 
 export function canManageGroup(access: Access, group: Pick<GroupRecord, "globalAdmin" | "projects">): boolean {
-  if (access.globalAdmin) {
-    return true;
-  }
   if (group.globalAdmin) {
-    return false;
+    return access.superadmin;
   }
-  return group.projects.every((item) => canAdminProject(access, item.projectId));
+  return access.globalAdmin || (access.projectIds.length > 0 && group.projects.every((item) => canAdminProject(access, item.projectId)));
 }
 
 export function applyGroupGrantChanges(

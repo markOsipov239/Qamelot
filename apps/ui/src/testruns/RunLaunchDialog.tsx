@@ -1,13 +1,14 @@
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
-import type { TestrunFormPreset } from "@qamelot/contracts";
+import type { TestrunFormPreset, TestrunStartWrite } from "@qamelot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchBlockedTests, fetchTestrunBranches, fetchTestrunForm, fetchTestrunFormPresets, setTestrunFormPresetFavorite, startTestrun } from "../api";
 import { useAlerts } from "../alerts/AlertProvider";
 import { StartTestrunDialog } from "./StartTestrunDialog";
 
-export function RunLaunchDialog({ projectId, open, seed, selectedTests, onClose, onStarted }: {
+export function RunLaunchDialog({ projectId, open, seed, selectedTests, testRunId, onClose, onStarted }: {
   projectId: number; open: boolean; seed?: { branch: string; params: { name: string; value: string }[] } | null;
+  testRunId?: string;
   selectedTests?: readonly string[]; onClose: () => void; onStarted: (id: string) => void;
 }) {
   const client = useQueryClient();
@@ -17,7 +18,7 @@ export function RunLaunchDialog({ projectId, open, seed, selectedTests, onClose,
   const branches = useQuery({ queryKey: ["testrun-branches", projectId], queryFn: () => fetchTestrunBranches(projectId), enabled: open, retry: false });
   const blocked = useQuery({ queryKey: ["blocked-tests", projectId], queryFn: () => fetchBlockedTests(projectId), enabled: open, retry: false });
   const start = useMutation({
-    mutationFn: (input: { branch: string; params: { name: string; value: string }[] }) => startTestrun(projectId, input),
+    mutationFn: (input: TestrunStartWrite) => startTestrun(projectId, { ...input, ...(testRunId ? { tmsRunId: testRunId } : {}) }),
     onSuccess: (result) => {
       void client.invalidateQueries({ queryKey: ["testruns", projectId] });
       showAlert("New testrun has started", "success");

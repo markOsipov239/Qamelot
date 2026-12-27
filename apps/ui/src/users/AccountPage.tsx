@@ -20,7 +20,7 @@ import { RulesField } from "../rules/RulesField";
 import { headingGap } from "../theme/theme";
 import type { AppUser } from "../user/user";
 import { canEditUserAccount, canReadUserRoles } from "./accountAccess";
-import { emptyRoleDraft, roleDraftFrom, RoleFields, rolesFromDraft } from "./RoleFields";
+import { directRoleDraft, emptyRoleDraft, roleDraftFrom, RoleFields, rolesFromDraft } from "./RoleFields";
 import { emptyUser, userDraftReady, type UserDraft } from "./userDraft";
 import { UserForm } from "./UserForm";
 
@@ -76,7 +76,7 @@ export function AccountPage({
 
   useEffect(() => {
     if (roles.data) {
-      setRoleDraft(roleDraftFrom(roles.data.globalAdmin, roles.data.projects));
+      setRoleDraft(directRoleDraft(roles.data));
     }
   }, [roles.data]);
 
@@ -110,6 +110,7 @@ export function AccountPage({
       await queryClient.invalidateQueries({ queryKey: ["user", userId] });
       await queryClient.invalidateQueries({ queryKey: ["user-roles", userId] });
       await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await queryClient.invalidateQueries({ queryKey: ["project-access"] });
       if (own) {
         await queryClient.invalidateQueries({ queryKey: ["rules", viewer.username] });
       }
@@ -129,7 +130,7 @@ export function AccountPage({
       });
     }
     if (roles.data) {
-      setRoleDraft(roleDraftFrom(roles.data.globalAdmin, roles.data.projects));
+      setRoleDraft(directRoleDraft(roles.data));
     }
     if (rules.data !== undefined) {
       setRulesDraft(rules.data);
@@ -165,6 +166,12 @@ export function AccountPage({
               <Typography color="text.secondary">{profile.data.username}</Typography>
             </Stack>
           </Stack>
+          {roles.data?.groups?.length ? (
+            <Stack>
+              <Typography variant="subtitle2">Groups</Typography>
+              <Typography color="text.secondary">{roles.data.groups.map((group) => group.name).join(" · ")}</Typography>
+            </Stack>
+          ) : null}
           {roles.data ? (
             <RoleFields
               user={viewer}
@@ -186,6 +193,11 @@ export function AccountPage({
       ) : null}
       {profile.data && editing ? (
         <Stack spacing={1.5}>
+          {rolesEditable && roles.data?.groups?.length ? (
+            <Typography variant="body2" color="text.secondary">
+              Group roles take priority over direct project roles. Manage inherited access in Groups.
+            </Typography>
+          ) : null}
           <UserForm
             user={viewer}
             value={draft}

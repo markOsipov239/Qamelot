@@ -30,6 +30,7 @@ export const accessSchema = z.object({
   superadmin: z.boolean(),
   globalAdmin: z.boolean(),
   projectIds: z.array(z.number().int().positive()),
+  editorProjectIds: z.array(z.number().int().positive()).optional(),
   workerProjectIds: z.array(z.number().int().positive()),
   memberProjectIds: z.array(z.number().int().positive()),
 });

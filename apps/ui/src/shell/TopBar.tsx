@@ -6,7 +6,7 @@ import { useState } from "react";
 import { logout } from "../api";
 import { ProjectAvatar } from "../projects/ProjectAvatar";
 import type { AppUser } from "../user/user";
-import { Breadcrumbs } from "./Breadcrumbs";
+import { Breadcrumbs } from "./Breadcrumbs.tsx";
 import { shellMetrics } from "./layout";
 
 export function TopBar({

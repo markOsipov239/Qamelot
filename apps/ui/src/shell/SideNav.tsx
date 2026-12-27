@@ -1,5 +1,5 @@
 import { Box, Divider, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from "@mui/material";
-import { canViewProject, type Access, type Project } from "@qamelot/contracts";
+import { canAdminProject, canViewProject, type Access, type Project } from "@qamelot/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Crown, FolderKanban, PanelLeft, PanelLeftClose } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -66,7 +66,7 @@ export function SideNav({
     retry: false,
   });
   const sectionItems = currentProjectId
-    ? projectSectionItems(currentProjectId, projectHasQamelotTms(projectIntegrations.data ?? []))
+    ? projectSectionItems(currentProjectId, projectHasQamelotTms(projectIntegrations.data ?? []), canAdminProject(access, currentProjectId))
     : [];
   const [adminState, setAdminState] = useState<SectionState>(() =>
     readChoice(localStorage, storageKeys.admin, sectionStates, "open"),

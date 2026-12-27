@@ -3,10 +3,12 @@ import { ChartGantt, ChevronLeft } from "lucide-react";
 import {
   canActInProject,
   canAdminProject,
+  canEditTms,
   canViewProject,
   emptyTestrunFilter,
   type TestResultListMode,
   type TestResultListQuery,
+  type ProjectAutoTestExportField,
 } from "@qamelot/contracts";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -15,6 +17,7 @@ import {
   addTestResultComment,
   cancelTestrun,
   deleteTestrun,
+  exportTestResultToTestcase,
   fetchBlockedTests,
   fetchProjects,
   fetchTestrun,
@@ -29,7 +32,7 @@ import { RunLaunchDialog } from "../testruns/RunLaunchDialog";
 import { TestrunCard } from "../testruns/TestrunCard";
 import type { AppUser } from "../user/user";
 import { ResultDetail } from "./ResultDetail";
-import { ResultFilters } from "./ResultFilters";
+import { ResultFilters } from "./ResultFilters.tsx";
 import { ResultList } from "./ResultList";
 import { ResultListModeSwitch } from "./ResultListModeSwitch";
 import { nextResultOffset, flattenResultPages } from "./resultPagination";
@@ -137,6 +140,19 @@ export function TestrunResultsPage({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["testrun-result", projectId, testRunId, selected] });
     },
+  });
+  const testcaseExport = useMutation({
+    mutationFn: ({ attempt, fields }: { attempt: number; fields: ProjectAutoTestExportField[] }) =>
+      exportTestResultToTestcase(projectId, testRunId, selected!, attempt, fields),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["testrun-result", projectId, testRunId, selected] }),
+        queryClient.invalidateQueries({ queryKey: ["testcase", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["case-index", projectId] }),
+      ]);
+      showAlert("Testcase updated from automated test", "success");
+    },
+    onError: (error) => showAlert(error.message, "error"),
   });
   const cancel = useMutation({
     mutationFn: () => cancelTestrun(projectId, testRunId),
@@ -253,6 +269,12 @@ export function TestrunResultsPage({
               onNavigate={onNavigate}
               onReview={(resolution) => review.mutate(resolution)}
               onComment={(body) => comment.mutate(body)}
+              autoExportEnabled={project?.autoTestExportEnabled ?? false}
+              autoExportFields={project?.autoTestExportFields ?? []}
+              canExportTestcase={canEditTms(user.access, projectId)}
+              exportPending={testcaseExport.isPending}
+              exportError={testcaseExport.error?.message}
+              onExportTestcase={(attempt, fields) => testcaseExport.mutate({ attempt, fields })}
             />
           ) : (
             <Typography color="text.secondary">Select a test</Typography>

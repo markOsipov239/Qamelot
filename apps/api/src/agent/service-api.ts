@@ -16,6 +16,7 @@ import {
   blockedTestListQuerySchema,
   parseProjectId,
   parseTestrunStatuses,
+  projectRoles,
   projectWriteSchema,
   relatedBlockedTestEvents,
   rulesSchema,
@@ -151,7 +152,7 @@ export const serviceApiTools: ToolDefinition[] = [
     properties: { id: { type: "string" } },
     required: ["id"],
   }),
-  tool("set_user_roles", "PUT /api/v1/users/:id/roles. Sets global admin and project roles guest, worker, or admin.", {
+  tool("set_user_roles", "PUT /api/v1/users/:id/roles. Sets direct global admin and project roles guest, worker, editor or admin. Preserve other direct assignments from get_user_roles.direct.", {
     type: "object",
     properties: {
       id: { type: "string" },
@@ -162,7 +163,7 @@ export const serviceApiTools: ToolDefinition[] = [
           type: "object",
           properties: {
             projectId: { type: "integer" },
-            role: { type: "string", enum: ["guest", "worker", "admin"] },
+            role: { type: "string", enum: [...projectRoles] },
           },
         },
       },
@@ -210,7 +211,7 @@ export const serviceApiTools: ToolDefinition[] = [
           type: "object",
           properties: {
             projectId: { type: "integer" },
-            role: { type: "string", enum: ["guest", "worker", "admin"] },
+            role: { type: "string", enum: [...projectRoles] },
           },
         },
       },
@@ -230,7 +231,7 @@ export const serviceApiTools: ToolDefinition[] = [
     },
     required: ["id", "userId"],
   }),
-  tool("set_group_grants", "PUT /api/v1/groups/:id. Sets group grants. Project roles are guest, worker, or admin.", {
+  tool("set_group_grants", "PUT /api/v1/groups/:id. Sets group grants. Project roles are guest, worker, editor or admin.", {
     type: "object",
     properties: {
       id: { type: "string" },
@@ -241,7 +242,7 @@ export const serviceApiTools: ToolDefinition[] = [
           type: "object",
           properties: {
             projectId: { type: "integer" },
-            role: { type: "string", enum: ["guest", "worker", "admin"] },
+            role: { type: "string", enum: [...projectRoles] },
           },
         },
       },
@@ -468,6 +469,12 @@ function projectWrite(input: Record<string, unknown>, current?: Project) {
     description: input.description ?? current?.description ?? "",
     avatar: input.avatar ?? current?.avatar ?? "",
     rules: input.rules ?? current?.rules ?? "",
+    autoTestExportEnabled: current?.autoTestExportEnabled,
+    autoTestExportFields: current?.autoTestExportFields,
+    testcaseFieldSections: current?.testcaseFieldSections,
+    testcaseCustomFields: current?.testcaseCustomFields,
+    testcaseTeamOptions: current?.testcaseTeamOptions,
+    testcaseTagOptions: current?.testcaseTagOptions,
   });
 }
 

@@ -2,7 +2,7 @@ import { Alert, Box, Button, IconButton, Menu, MenuItem, TextField, Tooltip, Typ
 import { AppWindow, Crown, History, MessageSquare, PanelRight, PanelRightClose, Plus, Square } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-import { ChatMarkdown } from "./ChatMarkdown";
+import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import {
   chatWidthAfterDrag,
   chatWindowAfterMove,

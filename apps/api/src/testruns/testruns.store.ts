@@ -13,6 +13,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import type { AppDatabase } from "../db/database.js";
 import { projects, testruns } from "../db/schema.js";
+import { lockRun } from "../test-runs/lock-run.js";
 
 type TestrunRow = typeof testruns.$inferSelect;
 
@@ -26,14 +27,16 @@ export class TestrunsStore {
 
   async create(input: {
     projectId: number;
+    tmsRunId?: string;
     branch: string;
     params: { name: string; value: string }[];
     formParams: { name: string; role: string }[];
   }): Promise<Testrun> {
     const createdAt = new Date();
     const id = await this.nextId(createdAt);
-    await this.db.insert(testruns).values({
+    const values: typeof testruns.$inferInsert = {
       id,
+      tmsRunId: input.tmsRunId,
       projectId: input.projectId,
       status: "CREATED",
       branch: input.branch,
@@ -48,12 +51,17 @@ export class TestrunsStore {
       successCount: 0,
       failsCount: 0,
       createdAt,
+    };
+    return this.db.transaction(async (tx) => {
+      if (input.tmsRunId) await lockRun(tx, input.projectId, input.tmsRunId);
+      const [created] = await tx.insert(testruns).values(values).returning();
+      return toTestrun(created);
     });
-    const created = await this.get(input.projectId, id);
-    if (!created) {
-      throw new Error("Could not create the testrun");
-    }
-    return created;
+  }
+
+  async failStart(projectId: number, id: string): Promise<void> {
+    await this.db.update(testruns).set({ status: "ERROR", endedAt: new Date() })
+      .where(and(eq(testruns.projectId, projectId), eq(testruns.id, id), eq(testruns.status, "CREATED")));
   }
 
   async setCicdJobId(projectId: number, id: string, cicdJobId: string | null): Promise<void> {
@@ -154,9 +162,10 @@ export class TestrunsStore {
   }
 }
 
-function toTestrun(row: TestrunRow): Testrun {
+export function toTestrun(row: TestrunRow): Testrun {
   return {
     id: row.id,
+    tmsRunId: row.tmsRunId,
     projectId: row.projectId,
     status: asStatus(row.status),
     branch: row.branch,

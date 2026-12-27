@@ -27,6 +27,8 @@ import { SearchFilterController } from "./search/search-filter.controller.js";
 import { SearchFilterStore } from "./search/search-filter.store.js";
 import { TestcasesController } from "./testcases/testcases.controller.js";
 import { TestcasesStore } from "./testcases/testcases.store.js";
+import { TestRunsController } from "./test-runs/test-runs.controller.js";
+import { TestRunsStore } from "./test-runs/test-runs.store.js";
 import { TestrunFormsController } from "./testrun-forms/testrun-forms.controller.js";
 import { TestrunFormsStore } from "./testrun-forms/testrun-forms.store.js";
 import { TestrunsController } from "./testruns/testruns.controller.js";
@@ -70,6 +72,7 @@ export class AppModule {
         RunnerController,
         ResultsController,
         TestcasesController,
+        TestRunsController,
       ],
       providers: [
         { provide: AuthService, useValue: auth },
@@ -82,6 +85,7 @@ export class AppModule {
         { provide: ResultsStore, useValue: results },
         { provide: RunnerTokensStore, useValue: runnerTokens },
         { provide: TestcasesStore, useValue: testcases },
+        { provide: TestRunsStore, useValue: new TestRunsStore(db) },
         { provide: "PG_POOL", useValue: pool },
         { provide: "DATABASE_URL", useValue: databaseUrl },
         { provide: DatabaseBrowser, useValue: new DatabaseBrowser(pool) },

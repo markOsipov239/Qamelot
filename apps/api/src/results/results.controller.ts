@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import {
   canActInProject,
+  canEditTms,
   canViewProject,
   parseProjectId,
   parseQaResolutions,
@@ -22,6 +23,7 @@ import {
   testResultListDefaultLimit,
   testResultListQuerySchema,
   testResultReviewWriteSchema,
+  testResultTestcaseExportSchema,
   testHistoryQuerySchema,
   testStatsQuerySchema,
 } from "@qamelot/contracts";
@@ -128,6 +130,26 @@ export class ResultsController {
       throw new NotFoundException("Test result not found");
     }
     return detail;
+  }
+
+  @Post("projects/:projectId/testruns/:testRunId/results/:resultId/testcase-export")
+  async exportTestcase(
+    @Headers("cookie") cookie: string | undefined,
+    @Param("projectId") projectId: string,
+    @Param("testRunId") testRunId: string,
+    @Param("resultId") resultId: string,
+    @Body() body: unknown,
+  ) {
+    const session = await requireSession(this.auth, cookie);
+    const id = requireProjectId(projectId);
+    if (!canEditTms(session.user.access, id)) throw new ForbiddenException("Test case editor access required");
+    const parsed = testResultTestcaseExportSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Invalid testcase export request");
+    const exportedAt = await this.results.exportToTestcase(
+      id, requireTestrunId(testRunId), requireUuid(resultId), parsed.data.attempt, parsed.data.fields,
+    );
+    if (!exportedAt) throw new NotFoundException("Linked testcase or result attempt not found");
+    return { exportedAt };
   }
 
   @Put("projects/:projectId/testruns/:testRunId/results/:resultId/review")

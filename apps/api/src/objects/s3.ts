@@ -92,7 +92,12 @@ async function signedFetch(
   const signingKey = hmac(hmac(hmac(hmac(`AWS4${config.secretKey}`, dateStamp), "us-east-1"), "s3"), "aws4_request");
   const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
   headers.authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
-  return fetch(url, { method, headers, body: body ? new Uint8Array(body) : undefined });
+  return fetch(url, {
+    method,
+    headers,
+    body: body ? new Uint8Array(body) : undefined,
+    signal: method === "PUT" ? AbortSignal.timeout(30_000) : undefined,
+  });
 }
 
 function encodeKey(key: string): string {

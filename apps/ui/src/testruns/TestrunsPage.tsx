@@ -24,7 +24,7 @@ import type { AppUser } from "../user/user";
 import { ConfigureTestrunFormDialog } from "./ConfigureTestrunFormDialog";
 import type { TestrunFormDraft } from "./formState";
 import { StartTestrunDialog } from "./StartTestrunDialog";
-import { TestrunList } from "./TestrunList";
+import { TestrunList } from "./TestrunList.tsx";
 
 export function TestrunsPage({
   user,

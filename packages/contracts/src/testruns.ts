@@ -24,6 +24,7 @@ export const testrunRunnerSchema = z.object({
 });
 
 export const testrunSchema = z.object({
+  tmsRunId: z.string().uuid().nullish(),
   id: z.string().regex(/^\d+$/),
   projectId: z.number().int().positive(),
   status: z.enum(testrunStatuses),

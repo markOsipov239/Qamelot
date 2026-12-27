@@ -1,7 +1,7 @@
-import { Box, Stack, Tab, Tabs, Typography } from "@mui/material";
-import type { QaResolution, TestResultDetail } from "@qamelot/contracts";
+import { Alert, Box, Button, Checkbox, FormControlLabel, FormGroup, Menu, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { projectAutoTestExportFieldLabels, type ProjectAutoTestExportField, type QaResolution, type TestResultDetail } from "@qamelot/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { fetchBlockedTests } from "../api";
 import { ResultAttachmentsPanel } from "./ResultAttachmentsPanel";
@@ -34,6 +34,12 @@ export function ResultDetail({
   onComment,
   requestedAttempt,
   onAttemptChange,
+  autoExportEnabled,
+  autoExportFields,
+  canExportTestcase,
+  exportPending,
+  exportError,
+  onExportTestcase,
 }: {
   detail: TestResultDetail;
   canAct: boolean;
@@ -43,6 +49,12 @@ export function ResultDetail({
   onComment: (body: string) => void;
   requestedAttempt?: number;
   onAttemptChange?: (attempt: number) => void;
+  autoExportEnabled: boolean;
+  autoExportFields: ProjectAutoTestExportField[];
+  canExportTestcase: boolean;
+  exportPending: boolean;
+  exportError?: string;
+  onExportTestcase: (attempt: number, fields: ProjectAutoTestExportField[]) => void;
 }) {
   const retries = useMemo(() => orderedRetries(detail.retries), [detail.retries]);
   const [localAttempt, setAttempt] = useState(() => defaultRetryAttempt(detail.retries));
@@ -60,6 +72,11 @@ export function ResultDetail({
   const quarantineOpenRef = useRef(false);
   const discussionOpenRef = useRef(false);
   const retry = retries.find((item) => item.attempt === attempt) ?? retries[retries.length - 1];
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+  const selectableExportFields = autoExportFields.filter((field) =>
+    ["title", "steps", "tags", "automationStatus", "automatedTestName"].includes(field),
+  );
+  const [selectedExportFields, setSelectedExportFields] = useState<ProjectAutoTestExportField[]>(selectableExportFields);
   const logs = resultPanelLogs(retry?.attachments ?? []);
   const files = resultPanelAttachments(retry?.attachments ?? []);
   const steps = numberedSteps(retry?.steps ?? []);
@@ -84,6 +101,8 @@ export function ResultDetail({
     quarantineOpenRef.current = false;
     discussionOpenRef.current = false;
   }, [detail.id, detail.retries]);
+
+  useEffect(() => setSelectedExportFields(selectableExportFields), [detail.id, autoExportFields.join("|")]);
 
   useEffect(() => {
     setSelectedStepId(null);
@@ -142,6 +161,30 @@ export function ResultDetail({
         onNavigate={onNavigate}
         onReview={onReview}
       />
+      {autoExportEnabled && detail.caseId && detail.status === "FAILURE" && !detail.testcaseExportedAt ? (
+        <Alert severity="warning" action={canExportTestcase ? <Button color="inherit" size="small" onClick={(event: MouseEvent<HTMLElement>) => setExportAnchor(event.currentTarget)}>Export manually</Button> : undefined}>
+          Automated test data is not synchronized with this testcase.
+        </Alert>
+      ) : null}
+      {autoExportEnabled && detail.testcaseExportedAt ? <Typography variant="caption" color="text.secondary">
+        Automated test data exported to testcase.
+      </Typography> : null}
+      <Menu anchorEl={exportAnchor} open={Boolean(exportAnchor)} onClose={() => setExportAnchor(null)}>
+        <Stack spacing={0.75} sx={{ px: 2, py: 1.25, minWidth: 250 }}>
+          <Typography variant="subtitle2">Fields to export</Typography>
+          <FormGroup>
+            {selectableExportFields.map((field) => <FormControlLabel key={field} control={<Checkbox size="small"
+              checked={selectedExportFields.includes(field)} onChange={(_, checked) => setSelectedExportFields((current) =>
+                checked ? [...current, field] : current.filter((value) => value !== field))} />}
+              label={projectAutoTestExportFieldLabels[field]} />)}
+          </FormGroup>
+          {exportError && <Typography variant="caption" color="error">{exportError}</Typography>}
+          <Button size="small" variant="contained" disabled={!selectedExportFields.length || exportPending}
+            onClick={() => { setExportAnchor(null); onExportTestcase(attempt, selectedExportFields); }}>
+            {exportPending ? "Exporting…" : "Export selected fields"}
+          </Button>
+        </Stack>
+      </Menu>
       {retries.length > 0 ? (
         <Tabs value={retry?.attempt ?? 1} onChange={(_event, value: number) => {
           setAttempt(value);

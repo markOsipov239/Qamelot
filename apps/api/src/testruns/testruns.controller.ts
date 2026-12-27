@@ -94,7 +94,7 @@ export class TestrunsController {
     if (!parsed.success) {
       throw new BadRequestException("Invalid request");
     }
-    return this.startRun(id, parsed.data.branch, parsed.data.params);
+    return this.startRun(id, parsed.data.branch, parsed.data.params, parsed.data.tmsRunId);
   }
 
   @Post("projects/:projectId/testruns/:testRunId/rerun")
@@ -113,7 +113,7 @@ export class TestrunsController {
     if (!current) {
       throw new NotFoundException("Testrun not found");
     }
-    return this.startRun(id, current.branch, current.params);
+    return this.startRun(id, current.branch, current.params, current.tmsRunId ?? undefined);
   }
 
   @Post("projects/:projectId/testruns/:testRunId/cancel")
@@ -163,7 +163,7 @@ export class TestrunsController {
     return { deleted: true };
   }
 
-  private async startRun(projectId: number, branch: string, params: { name: string; value: string }[]) {
+  private async startRun(projectId: number, branch: string, params: { name: string; value: string }[], tmsRunId?: string) {
     const binding = await this.cicdFor(projectId);
     if (!binding) {
       throw new BadRequestException("CI integration is not configured");
@@ -171,19 +171,22 @@ export class TestrunsController {
     const form = await this.forms.getForm(projectId);
     const created = await this.testruns.create({
       projectId,
+      tmsRunId,
       branch,
       params,
       formParams: form.params,
     });
-    const startParams: Record<string, string> = { TEST_RUN_ID: created.id };
+    const startParams: Record<string, string> = {};
     for (const param of params) {
       startParams[param.name] = param.value;
     }
+    startParams.TEST_RUN_ID = created.id;
     try {
       const jobId = await startCicdJob(binding, branch, startParams);
       await this.testruns.setCicdJobId(projectId, created.id, jobId);
     } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : "Could not start the testrun");
+      await this.testruns.failStart(projectId, created.id);
+      throw new BadRequestException(error instanceof Error ? error.message : "Could not start the launch");
     }
     return { started: true, testRunId: created.id, branch };
   }

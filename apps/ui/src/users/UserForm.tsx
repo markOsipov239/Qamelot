@@ -83,14 +83,14 @@ export function UserForm({
           onChange={(event) => onChange({ ...value, password: event.target.value })}
         />
       ) : null}
-      <RoleFields
+      {rolesEditable ? <RoleFields
         user={user}
         projects={projects}
         value={roles}
         superadmin={superadmin}
         disabled={!rolesEditable}
         onChange={onRoles}
-      />
+      /> : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
       <Stack direction="row" spacing={1}>
         {!hideSubmit && (profileEditable || rolesEditable) ? (

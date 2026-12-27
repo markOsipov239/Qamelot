@@ -1,7 +1,8 @@
-import { Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
-import { canAdminProject, projectRoles, type Project, type ProjectRole } from "@qamelot/contracts";
+import { Box, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { canAdminProject, projectRoles, type Project, type ProjectRole, type UserRoles } from "@qamelot/contracts";
 
 import type { AppUser } from "../user/user";
+import { roleDescriptions, roleNames } from "./projectRoles";
 
 export type RoleDraft = {
   globalAdmin: boolean;
@@ -10,6 +11,11 @@ export type RoleDraft = {
 
 export function emptyRoleDraft(): RoleDraft {
   return { globalAdmin: false, projects: {} };
+}
+
+export function directRoleDraft(roles: UserRoles): RoleDraft {
+  const direct = roles.direct ?? roles;
+  return roleDraftFrom(direct.globalAdmin, direct.projects);
 }
 
 export function roleDraftFrom(
@@ -45,13 +51,13 @@ export function RoleFields({
   showGlobalAdmin?: boolean;
   onChange: (value: RoleDraft) => void;
 }) {
-  const visible = projects.filter((project) => canAdminProject(user.access, project.id) || value.projects[project.id]);
+  const visible = projects.filter((project) => (!disabled && canAdminProject(user.access, project.id)) || value.projects[project.id]);
 
   return (
     <Stack spacing={1}>
-      <Typography variant="h6">Roles</Typography>
+      {showGlobalAdmin ? <Typography variant="h6">{disabled ? "Effective access" : "Direct roles"}</Typography> : null}
       {superadmin ? <Typography>Superadmin</Typography> : null}
-      {showGlobalAdmin && user.access.globalAdmin && !superadmin ? (
+      {showGlobalAdmin && !disabled && user.access.globalAdmin && !superadmin ? (
         <FormControlLabel
           control={
             <Checkbox
@@ -62,32 +68,35 @@ export function RoleFields({
           }
           label="Global admin"
         />
-      ) : value.globalAdmin && !superadmin ? (
+      ) : showGlobalAdmin && value.globalAdmin && !superadmin ? (
         <Typography>Global admin</Typography>
       ) : null}
+      {disabled && !value.globalAdmin && !visible.length ? <Typography color="text.secondary">No project roles</Typography> : null}
       {visible.map((project) => {
         const editable = !disabled && canAdminProject(user.access, project.id);
+        const role = value.projects[project.id];
         return (
-          <TextField
+          <Box
             key={project.id}
-            select
-            label={project.name}
-            value={value.projects[project.id] ?? ""}
-            disabled={!editable}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                projects: { ...value.projects, [project.id]: event.target.value as ProjectRole | "" },
-              })
-            }
+            sx={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(160px,35%)", alignItems: "center", gap: 1, py: 0.75, borderBottom: 1, borderColor: "divider" }}
           >
-            <MenuItem value="">No role</MenuItem>
-            {projectRoles.map((role) => (
-              <MenuItem key={role} value={role}>
-                {role}
-              </MenuItem>
-            ))}
-          </TextField>
+            <Stack>
+              <Typography sx={{ overflowWrap: "anywhere" }}>{project.name}</Typography>
+              {role && editable ? <Typography variant="caption" color="text.secondary">{roleDescriptions[role]}</Typography> : null}
+            </Stack>
+            {editable ? (
+              <TextField
+                select size="small" value={role ?? ""}
+                slotProps={{ select: { displayEmpty: true, inputProps: { "aria-label": project.name + " role" } } }}
+                onChange={(event) => onChange({
+                  ...value, projects: { ...value.projects, [project.id]: event.target.value as ProjectRole | "" },
+                })}
+              >
+                <MenuItem value="">No role</MenuItem>
+                {projectRoles.map((key) => <MenuItem key={key} value={key}>{roleNames[key]}</MenuItem>)}
+              </TextField>
+            ) : <Typography color="text.secondary">{value.globalAdmin ? (superadmin ? "Superadmin" : "Global admin") : role && roleNames[role]}</Typography>}
+          </Box>
         );
       })}
     </Stack>

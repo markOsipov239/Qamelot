@@ -32,6 +32,7 @@ export type Page =
   | "project-new"
   | "project"
   | "project-edit"
+  | "project-access"
   | "project-qarantine"
   | "project-qarantine-history"
   | "project-qarantine-history-event"
@@ -40,6 +41,8 @@ export type Page =
   | "project-testruns"
   | "project-testrun"
   | "project-testrun-timeline"
+  | "project-test-runs"
+  | "project-test-run"
   | "users"
   | "user-new"
   | "user"
@@ -76,10 +79,12 @@ const projectPages: Record<string, Page> = {
 
 const projectOverviewPath = /^\/projects\/([^/]+)$/;
 const projectEditPath = /^\/projects\/([^/]+)\/edit$/;
-const projectSectionPath = /^\/projects\/([^/]+)\/(qarantine|testcases|stats|testruns)$/;
+const projectSectionPath = /^\/projects\/([^/]+)\/(qarantine|testcases|stats|testruns|test-runs|access)$/;
 const statsTestPath = /^\/projects\/([^/]+)\/stats\/([^/]+)$/;
 const testcasePath = /^\/projects\/([^/]+)\/cases\/([^/]+)$/;
+const testcasePagePath = /^\/projects\/([^/]+)\/testcases\/([^/]+)$/;
 const testrunPath = /^\/projects\/([^/]+)\/runs\/([^/]+)$/;
+const testRunPath = /^\/projects\/([^/]+)\/test-runs\/([^/]+)$/;
 const testrunTimelinePath = /^\/projects\/([^/]+)\/runs\/([^/]+)\/timeline$/;
 const qarantineHistoryPath = /^\/projects\/([^/]+)\/qarantine\/history$/;
 const qarantineHistoryEventPath = /^\/projects\/([^/]+)\/qarantine\/history\/([^/]+)$/;
@@ -190,6 +195,10 @@ export function pageForPath(pathname: string): Page {
   if (projectEditPath.test(pathname) && projectIdFromPath(pathname)) {
     return "project-edit";
   }
+  if (pathname === `/projects/${projectIdFromPath(pathname)}/access` && projectIdFromPath(pathname)) return "project-access";
+  if (testRunIdFromPath(pathname) && projectIdFromPath(pathname)) {
+    return pathname.endsWith("/test-runs") ? "project-test-runs" : "project-test-run";
+  }
   if (qarantineHistoryEventIdFromPath(pathname) && projectIdFromPath(pathname)) {
     return "project-qarantine-history-event";
   }
@@ -205,7 +214,7 @@ export function pageForPath(pathname: string): Page {
   if (statsTestcaseIdFromPath(pathname) && projectIdFromPath(pathname)) {
     return "project-stats";
   }
-  if (testcaseIdFromPath(pathname) && projectIdFromPath(pathname)) {
+  if ((testcaseIdFromPath(pathname) || testcasePageIdFromPath(pathname)) && projectIdFromPath(pathname)) {
     return "project-testcases";
   }
   const section = projectSectionPath.exec(pathname);
@@ -219,6 +228,8 @@ export function pageForPath(pathname: string): Page {
     if (section[2] === "stats") {
       return "project-stats";
     }
+    if (section[2] === "test-runs") return "project-test-runs";
+    if (section[2] === "access") return "project-access";
     return "project-testruns";
   }
   const projectId = projectIdFromPath(pathname);
@@ -255,6 +266,8 @@ export function projectIdFromPath(pathname: string): number | null {
     qarantineHistoryPath.exec(pathname) ??
     statsTestPath.exec(pathname) ??
     testcasePath.exec(pathname) ??
+    testcasePagePath.exec(pathname) ??
+    testRunPath.exec(pathname) ??
     testrunTimelinePath.exec(pathname) ??
     testrunPath.exec(pathname) ??
     projectSectionPath.exec(pathname) ??
@@ -293,6 +306,15 @@ export function testcaseIdFromPath(pathname: string): string | null {
   return decodedPathId(pathname, testcasePath);
 }
 
+export function testcasePageIdFromPath(pathname: string): string | null {
+  return decodedPathId(pathname, testcasePagePath);
+}
+
+export function testRunIdFromPath(pathname: string): string | null {
+  const id = decodedPathId(pathname, testRunPath);
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
 export function testrunIdFromPath(pathname: string): string | null {
   const timeline = testrunTimelinePath.exec(pathname);
   const match = timeline ?? testrunPath.exec(pathname);
@@ -318,6 +340,8 @@ export function pageTitle(page: Page): string {
       return "Overview";
     case "project-edit":
       return "Project";
+    case "project-access":
+      return "Access";
     case "project-qarantine":
       return "Qarantine";
     case "project-qarantine-history":
@@ -334,6 +358,10 @@ export function pageTitle(page: Page): string {
       return "Testrun";
     case "project-testrun-timeline":
       return "Timeline";
+    case "project-test-runs":
+      return "Test runs";
+    case "project-test-run":
+      return "Test run";
     case "users":
       return "Users";
     case "user-new":
@@ -412,15 +440,15 @@ export function projectHasQamelotTms(integrations: readonly { system: string }[]
   return integrations.some((item) => item.system === "qamelot");
 }
 
-export function projectSectionItems(projectId: number, qamelotTms: boolean): NavItem[] {
+export function projectSectionItems(projectId: number, qamelotTms: boolean, projectAdmin = false): NavItem[] {
   const base = `/projects/${projectId}`;
   const items: NavItem[] = [{ id: "qarantine", label: "Qarantine", href: `${base}/qarantine` }];
-  if (qamelotTms) {
-    items.push({ id: "testcases", label: "Testcases", href: `${base}/testcases` });
-  }
+  items.push({ id: "testcases", label: "Test cases", href: `${base}/testcases` });
+  items.push({ id: "test-runs", label: "Test runs", href: `${base}/test-runs` });
+  if (projectAdmin) items.push({ id: "access", label: "Access", href: `${base}/access` });
   items.push(
     { id: "stats", label: "Stats", href: `${base}/stats` },
-    { id: "testruns", label: "Testruns", href: `${base}/testruns` },
+    { id: "testruns", label: "Launches", href: `${base}/testruns` },
   );
   return items;
 }
@@ -435,6 +463,9 @@ export function isProjectSectionPage(page: Page): boolean {
     page === "project-testruns" ||
     page === "project-testrun" ||
     page === "project-testrun-timeline"
+    || page === "project-access"
+    || page === "project-test-runs"
+    || page === "project-test-run"
   );
 }
 

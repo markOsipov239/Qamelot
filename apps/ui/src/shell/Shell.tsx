@@ -14,11 +14,13 @@ import { LogsPage } from "../logs/LogsPage";
 import { ProjectCreatePage } from "../projects/ProjectCreatePage";
 import { ProjectEditPage } from "../projects/ProjectEditPage";
 import { ProjectOverviewPage } from "../projects/ProjectOverviewPage";
+import { ProjectAccessPage } from "../projects/ProjectAccessPage";
 import { ProjectSectionPage } from "../projects/ProjectSectionPage";
 import { TestrunResultsPage } from "../results/TestrunResultsPage";
 import { TestrunTimelinePage } from "../results/TestrunTimelinePage";
 import { StatsPage } from "../stats/StatsPage";
 import { TestcasesPage } from "../testcases/TestcasesPage";
+import { TestRunsPage } from "../test-runs/TestRunsPage";
 import { TestrunsPage } from "../testruns/TestrunsPage";
 import { TestBasketProvider } from "../testruns/TestBasket";
 import { TestBasketPanel } from "../testruns/TestBasketPanel";
@@ -51,6 +53,8 @@ import {
   projectIdFromPath,
   statsTestcaseIdFromPath,
   testcaseIdFromPath,
+  testcasePageIdFromPath,
+  testRunIdFromPath,
   testrunIdFromPath,
   qarantineHistoryEventIdFromPath,
   profileUserIdFromPath,
@@ -234,11 +238,18 @@ function Page({
       if (page === "project-edit") {
         return <ProjectEditPage user={user} projectId={projectId} onNavigate={onNavigate} />;
       }
+      if (page === "project-access") {
+        return <ProjectAccessPage user={user} projectId={projectId} onNavigate={onNavigate} />;
+      }
       if (page === "project-qarantine") {
         return <QarantinePage user={user} projectId={projectId} search={search} onNavigate={onNavigate} />;
       }
       if (page === "project-testruns") {
         return <TestrunsPage user={user} projectId={projectId} onNavigate={onNavigate} />;
+      }
+      if (page === "project-test-runs" || page === "project-test-run") {
+        return <TestRunsPage user={user} projectId={projectId} search={search}
+          runId={testRunIdFromPath(path) ?? undefined} onNavigate={onNavigate} />;
       }
       if (page === "project-testrun" || page === "project-testrun-timeline") {
         const testRunId = testrunIdFromPath(path);
@@ -265,7 +276,8 @@ function Page({
           <TestcasesPage
             user={user}
             projectId={projectId}
-            caseId={testcaseIdFromPath(path) ?? undefined}
+            caseId={testcaseIdFromPath(path) ?? testcasePageIdFromPath(path) ?? undefined}
+            search={search}
             onNavigate={onNavigate}
           />
         );
