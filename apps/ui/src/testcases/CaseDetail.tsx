@@ -120,7 +120,7 @@ function CustomFieldView({ field, value, editable, saving = false, onSave }: {
   if (field.type === "text" || field.type === "textArea") {
     const text = typeof value === "string" ? value : "";
     return <MetaField label={field.name} vertical={field.type === "textArea"}>
-      <InlineText label={field.name} value={text} editable={editable && !saving} multiline={field.type === "textArea"}
+      <InlineText label={field.name} value={text} editable={editable} disabled={saving} multiline={field.type === "textArea"}
         onSave={(next) => onSave(next)} />
     </MetaField>;
   }
@@ -187,11 +187,12 @@ function updateStepListAtPath(steps: TestcaseStep[], path: number[], update: (si
     : { ...step, steps: updateStepListAtPath(step.steps, rest, update) });
 }
 
-function StepActionsMenu({ number, hasExpectation, templateId, onAddSubstep, onAddExpectation, onDeleteExpectation, onDeleteStep,
+function StepActionsMenu({ number, hasExpectation, templateId, disabled = false, onAddSubstep, onAddExpectation, onDeleteExpectation, onDeleteStep,
   onSaveAsTemplate, onAddTemplate, onEditTemplate, onUnlinkTemplate }: {
   number: string;
   hasExpectation: boolean;
   templateId?: string;
+  disabled?: boolean;
   onAddSubstep: () => void;
   onAddExpectation: () => void;
   onDeleteExpectation: () => void;
@@ -206,7 +207,8 @@ function StepActionsMenu({ number, hasExpectation, templateId, onAddSubstep, onA
   return <>
     <Tooltip title={`Step actions ${number}`}>
       <IconButton className="step-actions-trigger" size="small" aria-label={`Step actions ${number}`}
-        onClick={(event) => setAnchorEl(event.currentTarget)}
+        aria-disabled={disabled || undefined}
+        onClick={(event) => { if (!disabled) setAnchorEl(event.currentTarget); }}
         sx={{ width: 14, minWidth: 14, height: 14, p: 0, opacity: 0, pointerEvents: "none", "&:focus-visible": { opacity: 1, pointerEvents: "auto" } }}>
         <Triangle size={7} fill="currentColor" strokeLinecap="butt" strokeLinejoin="miter"
           style={{ transform: "rotate(180deg)" }} />
@@ -236,7 +238,7 @@ type StepTemplateActions = {
   unlink: (path: number[]) => void;
 };
 
-function renderStep(step: TestcaseStep, index: number, prefix: string, editable: boolean,
+function renderStep(step: TestcaseStep, index: number, prefix: string, editable: boolean, saving: boolean,
   onChange: (update: (steps: TestcaseStep[]) => TestcaseStep[]) => Promise<void>, markdownEditor: MarkdownEditorCoordinator,
   path: number[], templateActions: StepTemplateActions, templateNames: ReadonlyMap<string, string>,
   inheritedTemplateId?: string, inheritedTemplateRootPath?: number[], inheritedTemplateRootNumber?: string): ReactElement {
@@ -256,7 +258,7 @@ function renderStep(step: TestcaseStep, index: number, prefix: string, editable:
             <Link2 size={12} />
           </Box>
         </Tooltip>}
-        {editable && <StepActionsMenu number={number} hasExpectation={step.expected !== undefined}
+        {editable && <StepActionsMenu number={number} hasExpectation={step.expected !== undefined} disabled={saving}
           templateId={templateId}
           onAddSubstep={() => { void onChange((steps) => steps.map((current, i) => i === index
             ? { ...current, steps: [...current.steps, { action: "New step", steps: [] }] }
@@ -271,28 +273,29 @@ function renderStep(step: TestcaseStep, index: number, prefix: string, editable:
       </Box>
       <Stack spacing={0.75} sx={{ flex: 1, minWidth: 0 }}>
         <InlineMarkdown id={`step-${number}-action`} coordinator={markdownEditor}
-          label={`Step ${number}`} value={step.action} editable={stepEditable}
+          label={`Step ${number}`} value={step.action} editable={stepEditable} disabled={saving}
           onSave={(action) => onChange((steps) => steps.map((current, i) => i === index ? { ...current, action } : current))} />
         {step.expected !== undefined && <Stack spacing={0.25} sx={{ minWidth: 0 }}>
           <Stack direction="row" alignItems="center" spacing={0.5}>
             <Typography variant="caption" sx={{ fontWeight: 600, color: "success.light" }}>Expected</Typography>
           </Stack>
           <InlineMarkdown id={`step-${number}-expected`} coordinator={markdownEditor}
-            label={`Expected result for step ${number}`} value={step.expected ?? ""} editable={stepEditable}
+            label={`Expected result for step ${number}`} value={step.expected ?? ""} editable={stepEditable} disabled={saving}
             onSave={(expected) => onChange((steps) => steps.map((current, i) => i === index ? { ...current, expected } : current))} />
         </Stack>}
       </Stack>
     </Stack>
-    {(step.steps ?? []).map((child, childIndex) => renderStep(child, childIndex, number, editable, (update) => onChange((steps) =>
+    {(step.steps ?? []).map((child, childIndex) => renderStep(child, childIndex, number, editable, saving, (update) => onChange((steps) =>
       steps.map((current, i) => i === index ? { ...current, steps: update(current.steps) } : current)), markdownEditor,
       [...path, childIndex], templateActions, templateNames, templateId, templateRootPath, templateRootNumber))}
   </Stack>;
 }
 
-function InlineText({ value, label, editable, multiline = false, variant = "body2", revertOnError = false, onSave }: {
+function InlineText({ value, label, editable, disabled = false, multiline = false, variant = "body2", revertOnError = false, onSave }: {
   value: string;
   label: string;
   editable: boolean;
+  disabled?: boolean;
   multiline?: boolean;
   variant?: TypographyProps["variant"];
   revertOnError?: boolean;
@@ -318,33 +321,34 @@ function InlineText({ value, label, editable, multiline = false, variant = "body
     finally { savingRef.current = false; setSaving(false); }
   };
   if (editing) return <TextField autoFocus fullWidth size="small" variant="standard" multiline={multiline}
-    minRows={multiline ? 2 : undefined} value={draft} disabled={saving} inputProps={{ "aria-label": label }}
+    minRows={multiline ? 2 : undefined} value={draft} disabled={saving || disabled} inputProps={{ "aria-label": label }}
     onChange={(event) => setDraft(event.target.value)} onBlur={() => { void save(); }}
     onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); skipBlurRef.current = true; setDraft(value); setEditing(false); }
       if (event.key === "Enter" && !multiline) { event.preventDefault(); void save(); }
     }} />;
   return <Typography variant={variant} color={value ? undefined : "text.secondary"} sx={{ whiteSpace: multiline ? "pre-wrap" : undefined,
-    cursor: editable ? "text" : undefined, minHeight: value ? undefined : "1.25em" }} onClick={() => editable && setEditing(true)}>
+    cursor: editable ? "text" : undefined, minHeight: value ? undefined : "1.25em" }} onClick={() => editable && !disabled && setEditing(true)}>
     {value || (editable ? `Add ${label.toLowerCase()}` : "—")}
   </Typography>;
 }
 
-function InlineSelect<T extends string>({ value, label, editable, options, display, onSave }: {
+function InlineSelect<T extends string>({ value, label, editable, disabled = false, options, display, onSave }: {
   value: T;
   label: string;
   editable: boolean;
+  disabled?: boolean;
   options: readonly T[];
   display?: ReactNode;
   onSave: (value: T) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
-  if (editing) return <TextField autoFocus select size="small" variant="standard" label={label} value={value}
-    onChange={(event) => { setEditing(false); void onSave(event.target.value as T); }} onBlur={() => setEditing(false)}>
+  if (editing) return <TextField autoFocus select size="small" variant="standard" label={label} value={value} disabled={disabled}
+    onChange={(event) => { if (disabled) return; setEditing(false); void onSave(event.target.value as T); }} onBlur={() => setEditing(false)}>
     {options.map((option) => <MenuItem key={option} value={option}>{option.replaceAll("_", " ")}</MenuItem>)}
   </TextField>;
   return <Box component="span" sx={{ display: "inline-flex", cursor: editable ? "pointer" : undefined, textTransform: "capitalize" }}
-    onClick={() => editable && setEditing(true)}>{display ?? <Typography variant="body2">{value.replaceAll("_", " ")}</Typography>}</Box>;
+    onClick={() => editable && !disabled && setEditing(true)}>{display ?? <Typography variant="body2">{value.replaceAll("_", " ")}</Typography>}</Box>;
 }
 
 function optionForLabel(label: string, options: TestcaseBaseOption[]): TestcaseBaseOption {
@@ -521,7 +525,7 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
     catch { /* the section still toggles in memory */ }
   };
   const save = (patch: Partial<TestcaseWrite>) => onUpdate({ ...item, ...patch });
-  const fieldEditable = editable && !saving;
+  const fieldEditable = editable;
   const updateSteps = async (update: (steps: TestcaseStep[]) => TestcaseStep[]) => save({ steps: update(item.steps) });
   const [moving, setMoving] = useState(false);
   const [savingMove, setSavingMove] = useState(false);
@@ -616,7 +620,7 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
         </Box>
         <Box sx={{ display: "flex", flex: "1 1 200px", minWidth: 0, alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
           <Box sx={{ flex: "0 1 auto", minWidth: 0 }}>
-            <InlineText label="Title" value={item.title} editable={fieldEditable} variant="h6" onSave={(title) => save({ title })} />
+            <InlineText label="Title" value={item.title} editable={fieldEditable} disabled={saving} variant="h6" onSave={(title) => save({ title })} />
           </Box>
           <TestcaseStatusChip status={item.status} editable={editable} disabled={saving}
             onChange={(status) => { void save({ status }).catch(() => undefined); }} />
@@ -656,17 +660,17 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
             content = <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 3.5, rowGap: 2 }}>
           <MetaField label="Automation status"><TestcaseAutomationStatusChip status={item.automationStatus} editable={editable} disabled={saving}
                 onChange={(automationStatus) => { void save({ automationStatus }).catch(() => undefined); }} /></MetaField>
-              <MetaField label="Linked automated test"><InlineText label="Linked automated test" value={item.automatedTestName} editable={fieldEditable}
+              <MetaField label="Linked automated test"><InlineText label="Linked automated test" value={item.automatedTestName} editable={fieldEditable} disabled={saving}
                 onSave={(automatedTestName) => save({ automatedTestName })} /></MetaField>
               {customFieldsIn("automation")}
             </Box>;
           } else if (section.id === "source") {
             content = <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 3.5, rowGap: 2 }}>
-              <MetaField label="Source"><InlineSelect value={item.source} label="Source" editable={fieldEditable} options={["qamelot", "external"]}
+              <MetaField label="Source"><InlineSelect value={item.source} label="Source" editable={fieldEditable} disabled={saving} options={["qamelot", "external"]}
                 onSave={(source) => save({ source })} /></MetaField>
-              <MetaField label="External ID"><InlineText label="External ID" value={item.externalId} editable={fieldEditable}
+              <MetaField label="External ID"><InlineText label="External ID" value={item.externalId} editable={fieldEditable} disabled={saving}
                 onSave={(externalId) => save({ externalId })} /></MetaField>
-              <MetaField label="External link"><InlineText label="External link" value={item.externalUrl} editable={fieldEditable}
+              <MetaField label="External link"><InlineText label="External link" value={item.externalUrl} editable={fieldEditable} disabled={saving}
                 onSave={(externalUrl) => save({ externalUrl })} />
                 {!editable && /^https?:\/\//i.test(item.externalUrl) && <Link href={item.externalUrl} target="_blank" rel="noreferrer" variant="caption">Open link <ExternalLink size={12} /></Link>}
               </MetaField>
@@ -692,12 +696,12 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
       <Stack spacing={3}>
         <Box>
           <Typography variant="subtitle2" fontWeight={600}>Description</Typography>
-          <Box sx={{ mt: 0.5 }}><InlineMarkdown id="description" coordinator={markdownEditor} label="Description" value={item.description} editable={fieldEditable}
+          <Box sx={{ mt: 0.5 }}><InlineMarkdown id="description" coordinator={markdownEditor} label="Description" value={item.description} editable={fieldEditable} disabled={saving}
             onSave={(description) => save({ description })} /></Box>
         </Box>
         <Box>
           <Typography variant="subtitle2" fontWeight={600}>Preconditions</Typography>
-          <Box sx={{ mt: 0.5 }}><InlineMarkdown id="preconditions" coordinator={markdownEditor} label="Preconditions" value={item.preconditions} editable={fieldEditable}
+          <Box sx={{ mt: 0.5 }}><InlineMarkdown id="preconditions" coordinator={markdownEditor} label="Preconditions" value={item.preconditions} editable={fieldEditable} disabled={saving}
             onSave={(preconditions) => save({ preconditions })} /></Box>
         </Box>
       </Stack>
@@ -705,11 +709,11 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
       <Stack spacing={1.5}>
         <Typography variant="subtitle2" fontWeight={600}>Steps · {totalSteps(item.steps)}</Typography>
         {!item.steps.length && <Typography variant="body2" color="text.secondary">No steps defined.</Typography>}
-        {item.steps.map((step, index) => renderStep(step, index, "", fieldEditable, updateSteps, markdownEditor,
+        {item.steps.map((step, index) => renderStep(step, index, "", fieldEditable, saving, updateSteps, markdownEditor,
           [index], templateActions, templateNames))}
-        {fieldEditable && <Link component="button" type="button" variant="body2" underline="none"
+        {fieldEditable && <Link component="button" type="button" variant="body2" underline="none" aria-disabled={saving || undefined}
           sx={{ alignSelf: "flex-start", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}
-          onClick={() => void updateSteps((steps) => [...steps, { action: "New step", steps: [] }])}>Add step</Link>}
+          onClick={() => { if (!saving) void updateSteps((steps) => [...steps, { action: "New step", steps: [] }]); }}>Add step</Link>}
       </Stack>
       <Divider />
       <Stack direction="row" alignItems="center" flexWrap="wrap" columnGap={0.5} rowGap={0.25}>

@@ -82,10 +82,10 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
   };
   const update = useMutation({
     mutationFn: ({ id, draft }: { id: string; draft: Parameters<typeof updateTestcase>[2] }) => updateTestcase(projectId, id, draft),
-    onSuccess: async (item) => {
+    onSuccess: (item) => {
       setError(undefined);
       client.setQueryData(["testcase", projectId, item.id], item);
-      await refresh();
+      void client.invalidateQueries({ queryKey: ["case-index", projectId] });
     },
     onError: (issue) => setError(issue.message),
   });

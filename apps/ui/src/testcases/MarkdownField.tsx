@@ -10,12 +10,13 @@ export type MarkdownEditorCoordinator = {
   finish: (id: string) => void;
 };
 
-export function InlineMarkdown({ id, coordinator, value, label, editable, onSave }: {
+export function InlineMarkdown({ id, coordinator, value, label, editable, disabled = false, onSave }: {
   id: string;
   coordinator: MarkdownEditorCoordinator;
   value: string;
   label: string;
   editable: boolean;
+  disabled?: boolean;
   onSave: (value: string) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -26,6 +27,7 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, onSave
   useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
 
   const startEditing = async () => {
+    if (disabled) return;
     if (!await coordinator.request(id, save)) return;
     setDraft(value);
     setPreview(false);
@@ -65,7 +67,7 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, onSave
       ? <Box sx={{ minHeight: 88, minWidth: 0, border: 1, borderColor: "divider", borderRadius: 1, p: 1 }}>
         {draft ? <ChatMarkdown text={draft} /> : <Typography variant="body2" color="text.secondary">Nothing to preview.</Typography>}
       </Box>
-      : <TextField autoFocus fullWidth size="small" multiline minRows={4} maxRows={20} label={label} value={draft} disabled={saving}
+      : <TextField autoFocus fullWidth size="small" multiline minRows={4} maxRows={20} label={label} value={draft} disabled={saving || disabled}
         placeholder="Markdown, links, or fenced code blocks" onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.shiftKey && event.key === "Enter") {
@@ -79,14 +81,14 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, onSave
       <Tooltip title="Preview Markdown"><IconButton size="small" aria-label="Preview Markdown" aria-pressed={preview} color={preview ? "primary" : "default"}
         onClick={() => setPreview(true)}><Eye size={16} /></IconButton></Tooltip>
       <Box sx={{ flex: 1 }} />
-      <Button size="small" disabled={saving} onClick={cancel}>Cancel</Button>
+      <Button size="small" disabled={saving || disabled} onClick={cancel}>Cancel</Button>
     </Stack>
   </Stack>;
 
   if (!value) return <Typography variant="body2" color="text.secondary" sx={{ cursor: editable ? "text" : undefined, minHeight: "1.25em" }}
-    onClick={editable ? startEditing : undefined}>{editable ? `Add ${label.toLowerCase()}` : "—"}</Typography>;
+    onClick={editable && !disabled ? startEditing : undefined}>{editable ? `Add ${label.toLowerCase()}` : "—"}</Typography>;
   return <Box sx={{ minWidth: 0, cursor: editable ? "text" : undefined }} onClick={(event) => {
-    if (!editable || (event.target as HTMLElement).closest("a")) return;
+    if (!editable || disabled || (event.target as HTMLElement).closest("a")) return;
     startEditing();
   }}><ChatMarkdown text={value} /></Box>;
 }
