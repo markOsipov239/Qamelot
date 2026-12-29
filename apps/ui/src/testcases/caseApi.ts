@@ -1,6 +1,6 @@
 import {
-  testcaseIndexItemSchema, testcaseRootSettingsSchema, testcaseSchema, testcaseSectionSchema, testcaseStepTemplateListSchema,
-  testcaseStepTemplateSchema, type TestcaseCreate, type TestcaseSectionDelete, type TestcaseSectionWrite,
+  testcaseIndexItemSchema, testcaseIndexPageSchema, testcaseRootSettingsSchema, testcaseSchema, testcaseSectionSchema, testcaseStepTemplateListSchema,
+  testcaseStepTemplateSchema, type TestcaseCreate, type TestcaseIndexPageRequest, type TestcaseSectionDelete, type TestcaseSectionWrite,
   type TestcaseStepTemplateWrite, type TestcaseWrite,
 } from "@qamelot/contracts";
 
@@ -15,6 +15,10 @@ async function request(projectId: number, path: string, method = "GET", data?: u
     throw new Error(body?.message || "Could not update the case library");
   }
   return response.json();
+}
+
+export async function fetchCaseIndexPage(projectId: number, input: TestcaseIndexPageRequest) {
+  return testcaseIndexPageSchema.parse(await request(projectId, "testcase-index/query", "POST", input));
 }
 
 export async function fetchCaseIndex(projectId: number) {

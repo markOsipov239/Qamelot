@@ -14,17 +14,21 @@ const mono = {
   fontSize: "0.8125rem",
 } as const;
 
+type RenderCode = (text: string, language: string) => ReactNode;
+
 export function ChatMarkdown({
   text,
   onNavigate,
+  renderCode,
 }: {
   text: string;
   onNavigate?: (href: string) => void;
+  renderCode?: RenderCode;
 }) {
   return (
     <Box sx={{ minWidth: 0, overflowWrap: "anywhere", wordBreak: "break-word" }}>
-      {parseChatMarkdown(text).map((block, index) => (
-        <ChatBlockView key={index} block={block} onNavigate={onNavigate} />
+      {parseChatMarkdown(text, { preserveCodeBlocks: Boolean(renderCode) }).map((block, index) => (
+        <ChatBlockView key={index} block={block} onNavigate={onNavigate} renderCode={renderCode} />
       ))}
     </Box>
   );
@@ -33,9 +37,11 @@ export function ChatMarkdown({
 function ChatBlockView({
   block,
   onNavigate,
+  renderCode,
 }: {
   block: ChatBlock;
   onNavigate?: (href: string) => void;
+  renderCode?: RenderCode;
 }) {
   if (block.type === "heading") {
     return (
@@ -81,7 +87,7 @@ function ChatBlockView({
           borderRadius: 1,
         }}
       >
-        {block.text}
+        {block.type === "code" && renderCode ? renderCode(block.text, block.language) : block.text}
       </Box>
     );
   }

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { normalizeTestcaseCustomFieldValues, type Testcase, type TestcaseCreate, type TestcaseIndexItem, type TestcaseSection, type TestcaseSectionDelete, type TestcaseSectionMove, type TestcaseSectionWrite, type TestcaseStep, type TestcaseStepTemplate, type TestcaseStepTemplateWrite, type TestcaseWrite } from "@qamelot/contracts";
+import { normalizeTestcaseCustomFieldValues, type Testcase, type TestcaseCreate, type TestcaseIndexItem, type TestcaseIndexPage, type TestcaseIndexPageRequest, type TestcaseSection, type TestcaseSectionDelete, type TestcaseSectionMove, type TestcaseSectionWrite, type TestcaseStep, type TestcaseStepTemplate, type TestcaseStepTemplateWrite, type TestcaseWrite } from "@qamelot/contracts";
 import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 
 import type { AppDatabase } from "../db/database.js";
 import { projects, testcaseKeyCounters, testcases, testcaseSections, testcaseStepTemplates, users } from "../db/schema.js";
+import { splitIndexPage } from "./index-pagination.js";
 
 export class SectionCycleError extends Error {}
 export class SectionDeleteTargetError extends Error {}
@@ -47,6 +48,72 @@ export class TestcasesStore {
       automationStatus: row.automationStatus === "automated" ? "automated" : "manual",
       status: isTestcaseStatus(row.status) ? row.status : "actual",
     }));
+  }
+
+  async indexPage(projectId: number, input: TestcaseIndexPageRequest): Promise<TestcaseIndexPage> {
+    const pattern = `%${input.search.replace(/[\\%_]/g, "\\$&")}%`;
+    const expanded = input.expandedSectionIds.length
+      ? sql`ARRAY[${sql.join(input.expandedSectionIds.map((id) => sql`${id}`), sql`, `)}]::uuid[]`
+      : sql`ARRAY[]::uuid[]`;
+    const tree = sql`WITH RECURSIVE section_tree AS (
+      SELECT id, parent_id,
+        ARRAY[lpad(sort_order::text, 12, '0') || ':' || id::text] AS path,
+        (name ILIKE ${pattern} ESCAPE '\\') AS name_match,
+        (${input.rootExpanded} AND id = ANY(${expanded})) AS visible
+      FROM testcase_sections WHERE project_id = ${projectId} AND parent_id IS NULL
+      UNION ALL
+      SELECT child.id, child.parent_id,
+        parent.path || (lpad(child.sort_order::text, 12, '0') || ':' || child.id::text),
+        (parent.name_match OR child.name ILIKE ${pattern} ESCAPE '\\'),
+        (parent.visible AND child.id = ANY(${expanded}))
+      FROM testcase_sections child JOIN section_tree parent ON child.parent_id = parent.id
+      WHERE child.project_id = ${projectId}
+    )`;
+    const matches = sql`(${input.search === ""} OR section_tree.name_match
+      OR c.case_key ILIKE ${pattern} ESCAPE '\\'
+      OR c.title ILIKE ${pattern} ESCAPE '\\'
+      OR c.team ILIKE ${pattern} ESCAPE '\\'
+      OR c.tags::text ILIKE ${pattern} ESCAPE '\\')`;
+    const visible = sql`(${input.search !== ""} OR
+      (CASE WHEN c.section_id IS NULL THEN ${input.rootExpanded} ELSE COALESCE(section_tree.visible, false) END))`;
+    const countResult = await this.db.execute<{ sectionId: string | null; count: number }>(sql`${tree}
+      SELECT c.section_id AS "sectionId", count(*)::int AS count
+      FROM testcases c LEFT JOIN section_tree ON section_tree.id = c.section_id
+      WHERE c.project_id = ${projectId} AND ${matches}
+      GROUP BY c.section_id`);
+    const directCounts: Record<string, number> = {};
+    for (const row of countResult.rows) directCounts[row.sectionId ?? "__root__"] = row.count;
+
+    const pageResult = await this.db.execute<{ id: string; sectionId: string | null }>(sql`${tree}
+      SELECT c.id, c.section_id AS "sectionId"
+      FROM testcases c LEFT JOIN section_tree ON section_tree.id = c.section_id
+      WHERE c.project_id = ${projectId} AND ${matches} AND ${visible}
+      ORDER BY (COALESCE(section_tree.path, ARRAY[]::text[]) || ARRAY['~'::text]) COLLATE "C",
+        c.sort_order, c.case_key, c.id
+      LIMIT ${input.limit + 1} OFFSET ${input.offset}`);
+    const fetched = pageResult.rows;
+    const { selected, next, partial } = splitIndexPage(fetched, input.limit);
+    const length = selected.length;
+    const ids = selected.map((item) => item.id);
+    const rows = ids.length ? await this.db.select({
+      id: testcases.id, sectionId: testcases.sectionId, sortOrder: testcases.sortOrder,
+      caseKey: testcases.caseKey, title: testcases.title, team: testcases.team,
+      tags: testcases.tags, automationStatus: testcases.automationStatus, status: testcases.status,
+    }).from(testcases).where(and(eq(testcases.projectId, projectId), inArray(testcases.id, ids))) : [];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const cases = ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [{ ...row,
+        automationStatus: row.automationStatus === "automated" ? "automated" as const : "manual" as const,
+        status: isTestcaseStatus(row.status) ? row.status : "actual" as const,
+      }] : [];
+    });
+    return {
+      cases, directCounts, nextOffset: next ? input.offset + length : null,
+      nextCaseId: next?.id ?? null, nextSectionId: next?.sectionId ?? null,
+      partialSectionId: partial ? next?.sectionId ?? null : null,
+      partialRoot: partial && next?.sectionId === null,
+    };
   }
 
   async sections(projectId: number): Promise<TestcaseSection[]> {

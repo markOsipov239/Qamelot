@@ -9,13 +9,20 @@
     "test": "node --experimental-strip-types --test src/theme/theme.test.ts src/user/user.test.ts src/shell/layout.test.ts src/shell/breadcrumbs.test.ts src/shell/chat.test.ts src/shell/chatMarkdown.test.ts src/agent/systemPrompts.test.ts src/projects/avatarCrop.test.ts src/logs/formatLogDate.test.ts src/logs/formatLogMessage.test.ts src/search/savedFilter.test.ts src/database/formatDatabaseCell.test.ts src/integrations/systemOptions.test.ts src/projects/projectIntegrationDrafts.test.ts src/qarantine/qarantineView.test.ts src/qarantine/qarantineSearch.test.ts src/qarantine/branchFilter.test.ts src/qarantine/searchChips.test.ts src/qarantine/historyGroups.test.ts src/qarantine/historyActions.test.ts src/users/accountAccess.test.ts src/users/userForm.test.ts src/testruns/formState.test.ts src/testruns/testrunList.test.ts src/alerts/alerts.test.ts src/charts/timelineOption.test.ts src/results/resultFilters.test.ts src/results/resultUi.test.ts src/results/resultView.test.ts src/results/attachmentPreview.test.ts src/stats/statsView.test.ts"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/language-data": "6.5.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@lezer/highlight": "1.2.5",
+    "@mdxeditor/editor": "^5.0.4",
     "@mui/material": "^7.3.6",
-    "lucide-react": "^0.562.0",
     "@qamelot/contracts": "workspace:*",
     "@tanstack/react-query": "^5.90.12",
     "echarts": "5.6.0",
+    "lucide-react": "^0.562.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3"
   },

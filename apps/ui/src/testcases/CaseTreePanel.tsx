@@ -1,17 +1,35 @@
-import { Box, IconButton, InputAdornment, ListItemButton, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { Box, Button, IconButton, InputAdornment, ListItemButton, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import type { Testcase, TestcaseIndexItem, TestcaseSection } from "@qamelot/contracts";
 import { Bot, ChevronsDownUp, ChevronsUpDown, Copy, FilePlus2, Folder, FolderOpen, FolderPlus, Hand, Pencil, Search, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 
 import { buildCaseTree, sectionPath } from "./caseTree";
 import { TestcaseStatusIcon } from "./TestcaseStatus";
 
 const rowHeight = 38;
 
-export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove, canCreate, onSelect, onSection, onMove,
+export function CaseTreePanel({ cases, sections, directCounts, search, filter, onSearchChange, openedSections, rootExpanded,
+  onOpenChange, onRootExpandedChange, hasMore, loadingMore, onLoadMore, partialSectionId, partialRoot,
+  nextCaseId, nextSectionId, onEnsureSectionLoaded, selectedId, sectionId, canMove, canCreate, onSelect, onSection, onMove,
   onMoveSection, onCreateSection, onCreateCase, onCloneCase, onEditSection, rootName, rootPrefix, }: {
   cases: TestcaseIndexItem[];
   sections: Map<string, TestcaseSection>;
+  directCounts: Record<string, number>;
+  search: string;
+  filter: string;
+  onSearchChange: (value: string) => void;
+  openedSections: Set<string>;
+  rootExpanded: boolean;
+  onOpenChange: (ids: Set<string>) => void;
+  onRootExpandedChange: (expanded: boolean) => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  partialSectionId: string | null;
+  partialRoot: boolean;
+  nextCaseId: string | null;
+  nextSectionId: string | null;
+  onEnsureSectionLoaded: (id: string) => void;
   rootName: string;
   rootPrefix: string | null;
   selectedId?: string;
@@ -27,17 +45,36 @@ export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove,
   onCloneCase: (id: string) => Promise<void>;
   onEditSection: (id: string | null) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const filter = useDeferredValue(search.trim());
-  const [collapsed, setCollapsed] = useState(new Set<string>());
-  const tree = useMemo(() => buildCaseTree(sections, cases, filter, collapsed), [sections, cases, filter, collapsed]);
+  const collapsed = useMemo(() => {
+    const result = new Set([...sections.keys()].filter((id) => !openedSections.has(id)));
+    if (!rootExpanded) result.add("__root__");
+    return result;
+  }, [sections, openedSections, rootExpanded]);
+  const collapsedRef = useRef(collapsed);
+  collapsedRef.current = collapsed;
+  const tree = useMemo(() => buildCaseTree(sections, cases, directCounts, filter, collapsed), [sections, cases, directCounts, filter, collapsed]);
+  const displayRows = useMemo(() => {
+    if (!hasMore) return tree.rows;
+    let position = 0;
+    for (let index = tree.rows.length - 1; index >= 0; index--) {
+      if (tree.rows[index]?.kind === "case") { position = index + 1; break; }
+    }
+    return [...tree.rows.slice(0, position), { kind: "more" as const }, ...tree.rows.slice(position)];
+  }, [tree.rows, hasMore]);
   const list = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const [height, setHeight] = useState(600);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const knownSections = useRef(new Set<string>());
+  const setCollapsed = (change: (previous: Set<string>) => Set<string>) => {
+    const previous = collapsedRef.current;
+    const next = change(previous);
+    if (next === previous) return;
+    collapsedRef.current = next;
+    onOpenChange(new Set([...sections.keys()].filter((id) => !next.has(id))));
+    onRootExpandedChange(!next.has("__root__"));
+  };
   const childrenByParent = useMemo(() => {
     const children = new Map<string | null, TestcaseSection[]>();
     for (const section of sections.values()) {
@@ -55,38 +92,7 @@ export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove,
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    setCollapsed((previous) => {
-      const next = new Set(previous);
-      let changed = false;
-      for (const id of sections.keys()) {
-        if (!knownSections.current.has(id)) {
-          knownSections.current.add(id);
-          next.add(id);
-          changed = true;
-        }
-      }
-      return changed ? next : previous;
-    });
-  }, [sections]);
-
-  useEffect(() => {
-    const caseSectionId = selectedId ? cases.find((item) => item.id === selectedId)?.sectionId ?? null : null;
-    const expandedSections = new Set([
-      ...sectionPath(sections, sectionId).map((section) => section.id),
-      ...sectionPath(sections, caseSectionId).map((section) => section.id),
-    ]);
-    setCollapsed((previous) => {
-      const needsRoot = Boolean(selectedId || sectionId) && previous.has("__root__");
-      if (!needsRoot && ![...expandedSections].some((id) => previous.has(id))) return previous;
-      const next = new Set(previous);
-      if (needsRoot) next.delete("__root__");
-      for (const id of expandedSections) next.delete(id);
-      return next;
-    });
-  }, [sections, cases, selectedId, sectionId]);
-
-  const selectedIndex = tree.rows.findIndex((row) => sectionId
+  const selectedIndex = displayRows.findIndex((row) => sectionId
     ? row.kind === "section" && row.item.id === sectionId
     : selectedId ? row.kind === "case" && row.item.id === selectedId : false);
   useEffect(() => {
@@ -101,8 +107,10 @@ export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove,
   const toggle = (id: string) => {
     setCollapsed((previous) => {
       const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(id)) {
+        next.delete(id);
+        if (id !== "__root__") onEnsureSectionLoaded(id);
+      } else next.add(id);
       return next;
     });
   };
@@ -163,7 +171,8 @@ export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove,
     if (draggedSectionId) return;
     const siblings = cases.filter((candidate) => candidate.sectionId === item.sectionId);
     const index = siblings.findIndex((candidate) => candidate.id === item.id);
-    const beforeCaseId = caseDropSide(event) === "before" ? item.id : siblings[index + 1]?.id;
+    const beforeCaseId = caseDropSide(event) === "before" ? item.id
+      : siblings[index + 1]?.id ?? (cases.at(-1)?.id === item.id && nextSectionId === item.sectionId ? nextCaseId ?? undefined : undefined);
     acceptDrop(event, item.sectionId, beforeCaseId);
   };
   const sectionDropSide = (event: DragEvent<HTMLElement>) => {
@@ -236,19 +245,25 @@ export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove,
     <Stack sx={{ flex: 1, minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden", border: 1, borderColor: "divider", borderRadius: 1 }}>
       <Box sx={{ p: 1.25 }}>
         <TextField fullWidth size="small" placeholder="Search cases and sections" value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => onSearchChange(event.target.value)}
           slotProps={{
             htmlInput: { "aria-label": "Search cases and sections" },
             input: {
               startAdornment: <InputAdornment position="start"><Search size={16} /></InputAdornment>,
-              endAdornment: search && <IconButton size="small" aria-label="Clear search" onClick={() => setSearch("")}><X size={15} /></IconButton>,
+              endAdornment: search && <IconButton size="small" aria-label="Clear search" onClick={() => onSearchChange("")}><X size={15} /></IconButton>,
             },
           }}
         />
       </Box>
       <Box ref={list} sx={{ flex: 1, minHeight: 0, overflow: "auto", px: 0.5, py: 0.5 }} onScroll={(event) => setTop(event.currentTarget.scrollTop)}>
-        <Box sx={{ position: "relative", height: tree.rows.length * rowHeight }}>
-          {tree.rows.slice(start, end).map((row, i) => {
+        <Box sx={{ position: "relative", height: displayRows.length * rowHeight }}>
+          {displayRows.slice(start, end).map((row, i) => {
+            if (row.kind === "more") return <Box key="more" sx={{ position: "absolute", top: (start + i) * rowHeight, left: 12, right: 12, height: rowHeight }}>
+              <Button size="small" disabled={loadingMore} onClick={onLoadMore}>
+                {loadingMore ? "Loading…" : partialRoot ? `Show more in ${rootName}`
+                  : partialSectionId ? `Show more in ${sections.get(partialSectionId)?.name ?? "section"}` : "Show more cases"}
+              </Button>
+            </Box>;
             const isRoot = row.kind === "root";
             const selected = sectionId ? row.kind === "section" && row.item.id === sectionId
               : Boolean(selectedId && row.kind === "case" && row.item.id === selectedId);
@@ -303,7 +318,7 @@ export function CaseTreePanel({ cases, sections, selectedId, sectionId, canMove,
                       <Typography variant="body2" fontWeight={600} noWrap title={itemName}>{itemName}</Typography>
                       <Typography variant="caption" color="text.secondary"
                         sx={{ flexShrink: 0, display: "inline-flex", alignItems: "center", lineHeight: 1, height: "100%" }}>
-                        {filter ? `${sectionCount} of ${cases.length}` : sectionCount}
+                        {sectionExpanded && row.loaded < sectionCount ? `${row.loaded}/${sectionCount}` : sectionCount}
                       </Typography>
                       {!!descendants.length && <Tooltip title={descendantsExpanded ? "Collapse section and nested sections" : "Expand section and nested sections"}>
                         <IconButton className="section-toggle" size="small" disabled={!!filter}

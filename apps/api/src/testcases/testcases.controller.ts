@@ -12,7 +12,7 @@ import {
   Post,
   Put,
 } from "@nestjs/common";
-import { canEditTms, canViewProject, parseProjectId, testcaseCreateSchema, testcaseMoveSchema, testcaseRootSettingsWriteSchema, testcaseSectionDeleteSchema, testcaseSectionMoveSchema, testcaseSectionWriteSchema, testcaseStepTemplateWriteSchema, testcaseWriteSchema } from "@qamelot/contracts";
+import { canEditTms, canViewProject, parseProjectId, testcaseCreateSchema, testcaseIndexPageRequestSchema, testcaseMoveSchema, testcaseRootSettingsWriteSchema, testcaseSectionDeleteSchema, testcaseSectionMoveSchema, testcaseSectionWriteSchema, testcaseStepTemplateWriteSchema, testcaseWriteSchema } from "@qamelot/contracts";
 
 import { AuthService } from "../auth/auth.service.js";
 import { requireSession } from "../auth/session.js";
@@ -67,6 +67,13 @@ export class TestcasesController {
   @Get("projects/:projectId/testcase-index")
   async index(@Headers("cookie") cookie: string | undefined, @Param("projectId") projectId: string) {
     return this.testcases.index(await this.requireView(cookie, projectId));
+  }
+
+  @Post("projects/:projectId/testcase-index/query")
+  async indexPage(@Headers("cookie") cookie: string | undefined, @Param("projectId") projectId: string, @Body() body: unknown) {
+    const parsed = testcaseIndexPageRequestSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Invalid testcase index query");
+    return this.testcases.indexPage(await this.requireView(cookie, projectId), parsed.data);
   }
 
   @Get("projects/:projectId/testcase-sections")

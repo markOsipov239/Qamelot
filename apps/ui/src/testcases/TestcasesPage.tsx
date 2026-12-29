@@ -1,15 +1,16 @@
 import { Box, LinearProgress, Stack, Typography } from "@mui/material";
 import { canEditTms, canViewProject, defaultTestcaseFieldSections, type TestcaseSection, type TestcaseStepTemplateWrite } from "@qamelot/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchProjects, fetchTestcase } from "../api";
 import { DataError } from "../DataError";
 import type { AppUser } from "../user/user";
 import { CaseDetail } from "./CaseDetail";
 import { CaseTreePanel } from "./CaseTreePanel";
+import { sectionPath } from "./caseTree";
 import { SectionEditDialog } from "./SectionEditDialog";
-import { createTestcase, deleteSection, deleteTestcase, fetchCaseIndex, fetchRootSettings, fetchSections, fetchStepTemplates, moveTestcase, moveTestcaseSection, saveRootSettings, saveSection, saveStepTemplate, updateTestcase } from "./caseApi";
+import { createTestcase, deleteSection, deleteTestcase, fetchCaseIndexPage, fetchRootSettings, fetchSections, fetchStepTemplates, moveTestcase, moveTestcaseSection, saveRootSettings, saveSection, saveStepTemplate, updateTestcase } from "./caseApi";
 
 function nextPlaceholderName(base: string, names: string[]) {
   const existing = new Set(names.map((name) => name.trim().toLowerCase()));
@@ -57,7 +58,12 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
   const selectedSection = params.get("section") || null;
   const standalone = Boolean(caseId);
   const editable = canEditTms(user.access, projectId);
-  const cases = useQuery({ queryKey: ["case-index", projectId], queryFn: () => fetchCaseIndex(projectId), retry: false });
+  const [caseSearch, setCaseSearch] = useState("");
+  const filter = useDeferredValue(caseSearch.trim());
+  const [openedSections, setOpenedSections] = useState(new Set<string>());
+  const [rootExpanded, setRootExpanded] = useState(true);
+  const [sectionToEnsure, setSectionToEnsure] = useState<string | null>(null);
+  const sectionLoads = useRef(new Set<string>());
   const projectSettings = useQuery({ queryKey: ["projects"], queryFn: fetchProjects, retry: false });
   const sectionsQuery = useQuery({ queryKey: ["case-sections", projectId], queryFn: () => fetchSections(projectId), retry: false });
   const rootSettings = useQuery({ queryKey: ["testcase-root-settings", projectId], queryFn: () => fetchRootSettings(projectId), retry: false });
@@ -68,12 +74,63 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
     enabled: Boolean(selectedId), retry: false,
   });
   const sections = useMemo(() => new Map((sectionsQuery.data ?? []).map((item) => [item.id, item])), [sectionsQuery.data]);
+  const expandedIds = useMemo(() => [...sections.keys()].filter((id) => openedSections.has(id)), [sections, openedSections]);
+  const expandedKey = expandedIds.join(",");
+  const cases = useInfiniteQuery({
+    queryKey: ["case-index", projectId, filter, rootExpanded, expandedKey],
+    queryFn: ({ pageParam }) => fetchCaseIndexPage(projectId, {
+      search: filter, expandedSectionIds: expandedIds, rootExpanded, offset: pageParam, limit: 100,
+    }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.nextOffset ?? undefined,
+    enabled: !standalone && Boolean(sectionsQuery.data), retry: false,
+  });
+  const caseCounts = useQuery({
+    queryKey: ["case-counts", projectId],
+    queryFn: () => fetchCaseIndexPage(projectId, {
+      search: "", expandedSectionIds: [], rootExpanded: false, offset: 0, limit: 1,
+    }),
+    retry: false,
+  });
+  const loadedCases = useMemo(() => cases.data?.pages.flatMap((page) => page.cases) ?? [], [cases.data]);
+  const directCounts = cases.data?.pages[0]?.directCounts ?? {};
+  const lastPage = cases.data?.pages.at(-1);
+  useEffect(() => {
+    if (!sectionToEnsure || standalone || cases.isFetching || !cases.data || sectionLoads.current.has(sectionToEnsure)) return;
+    const subtree = new Set(sectionSubtreeIds(sectionToEnsure, sections));
+    const total = [...subtree].reduce((count, id) => count + (caseCounts.data?.directCounts[id] ?? 0), 0);
+    const loaded = cases.data.pages.some((page) => page.cases.some((item) => item.sectionId && subtree.has(item.sectionId)));
+    if (!total || loaded || !cases.hasNextPage) {
+      setSectionToEnsure(null);
+      return;
+    }
+    sectionLoads.current.add(sectionToEnsure);
+    void cases.fetchNextPage().then((result) => {
+      sectionLoads.current.delete(sectionToEnsure);
+      if (result.isFetchNextPageError) setSectionToEnsure((current) => current === sectionToEnsure ? null : current);
+    }).catch(() => {
+      sectionLoads.current.delete(sectionToEnsure);
+      setSectionToEnsure((current) => current === sectionToEnsure ? null : current);
+    });
+  }, [sectionToEnsure, standalone, cases.isFetching, cases.data, cases.hasNextPage, sections, caseCounts.data]);
+  useEffect(() => {
+    const selectedDetail = detail.data;
+    const target = selectedSection ?? (selectedDetail && selectedDetail.id === selectedId ? selectedDetail.sectionId : null);
+    if (!target || !sections.has(target)) return;
+    const path = sectionPath(sections, target).map((section) => section.id);
+    setOpenedSections((previous) => {
+      if (path.every((id) => previous.has(id))) return previous;
+      return new Set([...previous, ...path]);
+    });
+    setRootExpanded(true);
+  }, [selectedId, selectedSection, detail.data, sections]);
   const project = projectSettings.data?.find((item) => item.id === projectId);
   const [error, setError] = useState<string>();
   const [editingSectionId, setEditingSectionId] = useState<string | null | undefined>(undefined);
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["case-index", projectId] }),
+      client.invalidateQueries({ queryKey: ["case-counts", projectId] }),
       client.invalidateQueries({ queryKey: ["case-sections", projectId] }),
       client.invalidateQueries({ queryKey: ["testcase-root-settings", projectId] }),
       client.invalidateQueries({ queryKey: ["testcase", projectId] }),
@@ -86,6 +143,7 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
       setError(undefined);
       client.setQueryData(["testcase", projectId, item.id], item);
       void client.invalidateQueries({ queryKey: ["case-index", projectId] });
+      void client.invalidateQueries({ queryKey: ["case-counts", projectId] });
     },
     onError: (issue) => setError(issue.message),
   });
@@ -119,6 +177,7 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
     onSuccess: async (item) => {
       client.setQueryData(["testcase", projectId, item.id], item);
       await client.invalidateQueries({ queryKey: ["case-index", projectId] });
+      await client.invalidateQueries({ queryKey: ["case-counts", projectId] });
     },
     onError: (issue) => setError(issue.message),
   });
@@ -145,7 +204,7 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
   const createCaseIn = async (sectionId: string | null) => {
     try {
       const item = await createTestcase(projectId, {
-        title: nextPlaceholderName("New testcase", (cases.data ?? [])
+        title: nextPlaceholderName("New testcase", loadedCases
           .filter((testcase) => testcase.sectionId === sectionId).map((testcase) => testcase.title)),
         sectionId,
         description: "", team: "", source: "qamelot", externalUrl: "", externalId: "",
@@ -170,7 +229,7 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
   const sectionIdsToRemove = editingSection ? sectionSubtreeIds(editingSection.id, sections) : [];
   const sectionsToRemove = new Set(sectionIdsToRemove);
   const casesToRemove = editingSection
-    ? (cases.data ?? []).filter((item) => item.sectionId !== null && sectionsToRemove.has(item.sectionId)).length
+    ? sectionIdsToRemove.reduce((count, id) => count + (caseCounts.data?.directCounts[id] ?? 0), 0)
     : 0;
   const migrationDestinations = [
     { id: null, label: rootSettings.data?.name ?? "All cases" },
@@ -214,18 +273,27 @@ export function TestcasesPage({ user, projectId, caseId, search, onNavigate }: {
       </Stack>
       {(cases.isLoading || sectionsQuery.isLoading) && <LinearProgress />}
       {cases.error && <DataError message={cases.error.message} />}
+      {caseCounts.error && <DataError message={caseCounts.error.message} />}
       {projectSettings.error && <DataError message={projectSettings.error.message} />}
       {sectionsQuery.error && <DataError message={sectionsQuery.error.message} />}
       {rootSettings.error && <DataError message={rootSettings.error.message} />}
       {stepTemplates.error && <DataError message={stepTemplates.error.message} />}
       {detail.error && <DataError message={detail.error.message} />}
       {error && <DataError message={error} />}
-      {cases.data && sectionsQuery.data && (
+      {sectionsQuery.data && (
         <Box sx={{ display: "flex", flex: 1, minHeight: 0, border: 1, borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
           {!standalone && <Box sx={{ display: "flex", minHeight: 0, width: { xs: "45%", md: "38%" }, minWidth: 250, borderRight: 1, borderColor: "divider" }}>
-            <CaseTreePanel cases={cases.data} sections={sections} rootName={rootSettings.data?.name ?? "All cases"}
+            <CaseTreePanel cases={loadedCases} sections={sections} directCounts={directCounts}
+              search={caseSearch} filter={filter} onSearchChange={setCaseSearch} openedSections={openedSections}
+              rootExpanded={rootExpanded} onOpenChange={setOpenedSections} onRootExpandedChange={setRootExpanded}
+              hasMore={Boolean(cases.hasNextPage)} loadingMore={cases.isFetchingNextPage}
+              onLoadMore={() => { void cases.fetchNextPage(); }}
+              onEnsureSectionLoaded={setSectionToEnsure}
+              partialSectionId={lastPage?.partialSectionId ?? null} partialRoot={lastPage?.partialRoot ?? false}
+              nextCaseId={lastPage?.nextCaseId ?? null} nextSectionId={lastPage?.nextSectionId ?? null}
+              rootName={rootSettings.data?.name ?? "All cases"}
               rootPrefix={rootSettings.data?.prefix ?? null}
-              selectedId={selectedId} sectionId={selectedSection} canMove={editable} canCreate={editable}
+              selectedId={selectedId} sectionId={selectedSection} canMove={editable && !filter} canCreate={editable}
               onSelect={choose} onSection={chooseSection}
               onMove={(caseId, sectionId, beforeCaseId) => move.mutate({ caseId, sectionId, beforeCaseId })}
               onMoveSection={async (sectionId, parentId, beforeSectionId) => {

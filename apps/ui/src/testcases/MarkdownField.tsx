@@ -1,8 +1,17 @@
-import { Box, Button, IconButton, Stack, TextField, Tooltip, Typography } from "@mui/material";
-import { Eye, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Box, Button, Stack, Typography } from "@mui/material";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
-import { ChatMarkdown } from "../shell/ChatMarkdown";
+import { ChatMarkdown } from "../shell/ChatMarkdown.tsx";
+
+const RichMarkdownEditor = lazy(() => import("./RichMarkdownEditor"));
+const MarkdownCodeTokens = lazy(() => import("./MarkdownCodeTokens"));
+
+function renderMarkdownCode(text: string, language: string) {
+  if (!language || language === "text") return <code>{text}</code>;
+  return <Suspense fallback={<code>{text}</code>}>
+    <MarkdownCodeTokens text={text} language={language} />
+  </Suspense>;
+}
 
 export type MarkdownEditorCoordinator = {
   request: (id: string, commit: () => Promise<boolean>) => Promise<boolean>;
@@ -20,7 +29,6 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, disabl
   onSave: (value: string) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [preview, setPreview] = useState(false);
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
   const commitPromiseRef = useRef<Promise<boolean> | null>(null);
@@ -30,13 +38,11 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, disabl
     if (disabled) return;
     if (!await coordinator.request(id, save)) return;
     setDraft(value);
-    setPreview(false);
     setEditing(true);
   };
   const cancel = () => {
     setDraft(value);
     setEditing(false);
-    setPreview(false);
     coordinator.finish(id);
   };
   const save = (): Promise<boolean> => {
@@ -60,26 +66,21 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, disabl
   }, [coordinator, draft, editing, id, saving, value]);
 
   if (editing) return <Stack spacing={0.75} sx={{ minWidth: 0 }} onBlur={(event) => {
-    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+    const next = event.relatedTarget;
+    if (next instanceof Node && event.currentTarget.contains(next)) return;
+    if (next instanceof Element && next.closest(".mdxeditor-popup-container")) return;
     void save();
+  }} onKeyDownCapture={(event) => {
+    if (event.shiftKey && event.key === "Enter") {
+      event.preventDefault();
+      void save();
+    }
   }}>
-    {preview
-      ? <Box sx={{ minHeight: 88, minWidth: 0, border: 1, borderColor: "divider", borderRadius: 1, p: 1 }}>
-        {draft ? <ChatMarkdown text={draft} /> : <Typography variant="body2" color="text.secondary">Nothing to preview.</Typography>}
-      </Box>
-      : <TextField autoFocus fullWidth size="small" multiline minRows={4} maxRows={20} label={label} value={draft} disabled={saving || disabled}
-        placeholder="Markdown, links, or fenced code blocks" onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.shiftKey && event.key === "Enter") {
-            event.preventDefault();
-            void save();
-          }
-        }} />}
-    <Stack direction="row" alignItems="center" spacing={0.25}>
-      <Tooltip title="Write Markdown"><IconButton size="small" aria-label="Write Markdown" aria-pressed={!preview} color={!preview ? "primary" : "default"}
-        onClick={() => setPreview(false)}><Pencil size={16} /></IconButton></Tooltip>
-      <Tooltip title="Preview Markdown"><IconButton size="small" aria-label="Preview Markdown" aria-pressed={preview} color={preview ? "primary" : "default"}
-        onClick={() => setPreview(true)}><Eye size={16} /></IconButton></Tooltip>
+    <Suspense fallback={<Typography variant="body2" color="text.secondary">Loading editor…</Typography>}>
+      <RichMarkdownEditor label={label} markdown={draft} readOnly={saving || disabled} onChange={setDraft} />
+    </Suspense>
+    <Stack direction="row" alignItems="center" spacing={1}>
+      <Typography variant="caption" color="text.secondary">Shift + Enter to save</Typography>
       <Box sx={{ flex: 1 }} />
       <Button size="small" disabled={saving || disabled} onClick={cancel}>Cancel</Button>
     </Stack>
@@ -89,6 +90,6 @@ export function InlineMarkdown({ id, coordinator, value, label, editable, disabl
     onClick={editable && !disabled ? startEditing : undefined}>{editable ? `Add ${label.toLowerCase()}` : "—"}</Typography>;
   return <Box sx={{ minWidth: 0, cursor: editable ? "text" : undefined }} onClick={(event) => {
     if (!editable || disabled || (event.target as HTMLElement).closest("a")) return;
-    startEditing();
-  }}><ChatMarkdown text={value} /></Box>;
+    void startEditing();
+  }}><ChatMarkdown text={value} renderCode={renderMarkdownCode} /></Box>;
 }

@@ -17,15 +17,14 @@ export type ChatBlock =
 
 export type ChatLinkTarget = { internal: boolean; href: string };
 
-const fenceOpen = /^```([\w+-]*)\s*$/;
-const fenceClose = /^```\s*$/;
+const fenceOpen = /^(`{3,}|~{3,})[ \t]*([^\s`~]*)(?:[ \t]+[^`~]*)?$/;
 const headingLine = /^(#{1,3})\s+(.+)$/;
 const unorderedItem = /^[-*]\s+(.+)$/;
 const orderedItem = /^\d+\.\s+(.+)$/;
 const autolinkPattern =
   /(https?:\/\/[^\s<>()]+)|(?<=^|[\s(])(\/[A-Za-z0-9][A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)/g;
 
-export function parseChatMarkdown(source: string): ChatBlock[] {
+export function parseChatMarkdown(source: string, { preserveCodeBlocks = false } = {}): ChatBlock[] {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
   const blocks: ChatBlock[] = [];
   let index = 0;
@@ -37,7 +36,9 @@ export function parseChatMarkdown(source: string): ChatBlock[] {
     }
     const fence = fenceOpen.exec(line);
     if (fence) {
-      const language = (fence[1] ?? "").toLowerCase();
+      const marker = fence[1]!;
+      const fenceClose = new RegExp(`^${marker[0]}{${marker.length},}\\s*$`);
+      const language = (fence[2] ?? "").toLowerCase();
       index += 1;
       const body: string[] = [];
       while (index < lines.length && !fenceClose.test(lines[index] ?? "")) {
@@ -47,7 +48,8 @@ export function parseChatMarkdown(source: string): ChatBlock[] {
       if (index < lines.length) {
         index += 1;
       }
-      blocks.push(codeBlock(language, body.join("\n")));
+      const text = body.join("\n");
+      blocks.push(preserveCodeBlocks ? { type: "code", language, text } : codeBlock(language, text));
       continue;
     }
     const heading = headingLine.exec(line);

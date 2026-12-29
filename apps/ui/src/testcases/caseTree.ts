@@ -1,10 +1,10 @@
 import type { TestcaseIndexItem, TestcaseSection } from "@qamelot/contracts";
 
-type Branch = { sections: TestcaseSection[]; cases: TestcaseIndexItem[]; count: number };
+type Branch = { sections: TestcaseSection[]; cases: TestcaseIndexItem[]; count: number; loaded: number };
 type TreeRow =
-  | { kind: "root"; id: "__root__"; name: "All cases"; depth: number; count: number; expanded: boolean }
+  | { kind: "root"; id: "__root__"; name: "All cases"; depth: number; count: number; loaded: number; expanded: boolean }
   | { kind: "case"; item: TestcaseIndexItem; depth: number }
-  | { kind: "section"; item: TestcaseSection; depth: number; count: number; expanded: boolean };
+  | { kind: "section"; item: TestcaseSection; depth: number; count: number; loaded: number; expanded: boolean };
 
 export function sectionPath(sections: Map<string, TestcaseSection>, id: string | null) {
   const path: TestcaseSection[] = [];
@@ -26,12 +26,13 @@ export function sectionChoices(sections: Map<string, TestcaseSection>, exclude?:
 export function buildCaseTree(
   sections: Map<string, TestcaseSection>,
   cases: TestcaseIndexItem[],
+  directCounts: Record<string, number>,
   search: string,
   collapsed: Set<string>,
 ) {
   const branches = new Map<string | null, Branch>();
   const branch = (id: string | null) => {
-    if (!branches.has(id)) branches.set(id, { sections: [], cases: [], count: 0 });
+    if (!branches.has(id)) branches.set(id, { sections: [], cases: [], count: directCounts[id ?? "__root__"] ?? 0, loaded: 0 });
     return branches.get(id)!;
   };
   const filter = search.trim().toLowerCase();
@@ -42,7 +43,7 @@ export function buildCaseTree(
   }
   const root = branch(null);
   const rootRow: Extract<TreeRow, { kind: "root" }> = {
-    kind: "root", id: "__root__", name: "All cases", depth: 0, count: 0,
+    kind: "root", id: "__root__", name: "All cases", depth: 0, count: 0, loaded: 0,
     expanded: Boolean(filter) || !collapsed.has("__root__"),
   };
   const rows: TreeRow[] = [rootRow];
@@ -51,22 +52,24 @@ export function buildCaseTree(
     for (const section of node.sections) {
       const expanded = Boolean(filter) || !collapsed.has(section.id);
       const index = rows.length;
-      const row: TreeRow = { kind: "section", item: section, depth: depth + 1, count: 0, expanded };
+      const row: TreeRow = { kind: "section", item: section, depth: depth + 1, count: 0, loaded: 0, expanded };
       if (visible) rows.push(row);
       const matched = match || matches.has(section.id);
       visit(section.id, depth + 1, visible && expanded, matched);
       row.count = branch(section.id).count;
+      row.loaded = branch(section.id).loaded;
       node.count += row.count;
-      if (filter && !matched && index === rows.length - 1) rows.pop();
+      node.loaded += row.loaded;
+      if (filter && !matched && row.count === 0 && index === rows.length - 1) rows.pop();
     }
     for (const item of node.cases) {
-      if (!match && ![item.caseKey, item.title, item.team, ...item.tags].some((value) => value.toLowerCase().includes(filter))) continue;
-      node.count++;
+      node.loaded++;
       if (visible) rows.push({ kind: "case", item, depth: depth + 1 });
     }
   };
   for (const item of cases) branch(item.sectionId).cases.push(item);
   visit(null, 0, rootRow.expanded, !filter);
   rootRow.count = root.count;
+  rootRow.loaded = root.loaded;
   return { rows, count: root.count };
 }

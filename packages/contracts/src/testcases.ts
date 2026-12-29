@@ -112,7 +112,27 @@ export const testcaseIndexItemSchema = testcaseSchema.pick({
   id: true, sectionId: true, sortOrder: true, caseKey: true, title: true, team: true, tags: true, automationStatus: true, status: true,
 });
 
+export const testcaseIndexPageRequestSchema = z.object({
+  search: z.string().trim().max(200).default(""),
+  expandedSectionIds: z.array(z.string().uuid()).max(10000).default([]),
+  rootExpanded: z.boolean().default(true),
+  offset: z.number().int().nonnegative().default(0),
+  limit: z.number().int().min(1).max(200).default(100),
+}).strict();
+
+export const testcaseIndexPageSchema = z.object({
+  cases: z.array(testcaseIndexItemSchema),
+  directCounts: z.record(z.string(), z.number().int().nonnegative()),
+  nextOffset: z.number().int().nonnegative().nullable(),
+  nextCaseId: z.string().uuid().nullable(),
+  nextSectionId: z.string().uuid().nullable(),
+  partialSectionId: z.string().uuid().nullable(),
+  partialRoot: z.boolean(),
+});
+
 export type TestcaseIndexItem = z.infer<typeof testcaseIndexItemSchema>;
+export type TestcaseIndexPageRequest = z.infer<typeof testcaseIndexPageRequestSchema>;
+export type TestcaseIndexPage = z.infer<typeof testcaseIndexPageSchema>;
 export type TestcaseSectionWrite = z.infer<typeof testcaseSectionWriteSchema>;
 export type TestcaseSectionMove = z.infer<typeof testcaseSectionMoveSchema>;
 export type TestcaseSectionDelete = z.infer<typeof testcaseSectionDeleteSchema>;
