@@ -1,0 +1,41 @@
+.qamelot-code-syntax {
+  --code-keyword: #a626a4;
+  --code-string: #267842;
+  --code-literal: #994d00;
+  --code-name: #175cd3;
+  --code-comment: #687281;
+  --code-deleted: #b42318;
+}
+
+.qamelot-code-syntax[data-color-mode="dark"] {
+  --code-keyword: #d2a8ff;
+  --code-string: #a5d6a7;
+  --code-literal: #ffab70;
+  --code-name: #8ab4f8;
+  --code-comment: #9aa0a6;
+  --code-deleted: #ffa198;
+}
+
+.qamelot-code-syntax :is(.tok-keyword, .tok-operator, .tok-meta) {
+  color: var(--code-keyword);
+}
+
+.qamelot-code-syntax :is(.tok-string, .tok-string2, .tok-literal, .tok-url, .tok-inserted) {
+  color: var(--code-string);
+}
+
+.qamelot-code-syntax :is(.tok-number, .tok-atom, .tok-bool) {
+  color: var(--code-literal);
+}
+
+.qamelot-code-syntax :is(.tok-propertyName, .tok-typeName, .tok-className, .tok-definition, .tok-heading) {
+  color: var(--code-name);
+}
+
+.qamelot-code-syntax .tok-comment {
+  color: var(--code-comment);
+}
+
+.qamelot-code-syntax :is(.tok-deleted, .tok-invalid) {
+  color: var(--code-deleted);
+}

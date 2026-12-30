@@ -1,0 +1,165 @@
+.qamelot-markdown-editor-frame {
+  width: 100%;
+}
+
+.qamelot-markdown-editor-label {
+  display: block;
+  margin: 0 0 4px 2px;
+}
+
+.qamelot-markdown-editor {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--baseBorder);
+  border-radius: 4px;
+  background: var(--baseBase);
+  color: var(--baseText);
+}
+
+.mdxeditor.qamelot-markdown-editor-dark {
+  --basePageBg: #121417;
+  --baseBase: #0e1114;
+  --baseBgSubtle: #171b20;
+  --baseBg: #14171b;
+  --baseBgHover: #222830;
+  --baseBgActive: #28313b;
+  --baseLine: #30363d;
+  --baseBorder: #30363d;
+  --baseBorderHover: #5f6b78;
+  --baseSolid: #8ab4f8;
+  --baseSolidHover: #a1c4fa;
+  --baseText: #e8eaed;
+  --baseTextContrast: #e8eaed;
+  --accentBase: #171b20;
+  --accentBgSubtle: #242a32;
+  --accentBg: #30363d;
+  --accentBgHover: #39424d;
+  --accentBgActive: #46515e;
+  --accentLine: #48525e;
+  --accentBorder: #59636e;
+  --accentBorderHover: #8ab4f8;
+  --accentSolid: #8ab4f8;
+  --accentSolidHover: #a1c4fa;
+  --accentText: #8ab4f8;
+  --accentTextContrast: #121417;
+  font-family: inherit;
+  background-color: var(--baseBase);
+}
+
+.mdxeditor.qamelot-markdown-editor-light {
+  --basePageBg: #f6f8fa;
+  --baseBase: #eef2f5;
+  --baseBgSubtle: #f5f7f9;
+  --baseBg: #eff2f5;
+  --baseBgHover: #e8ecf1;
+  --baseBgActive: #e0e6ec;
+  --baseLine: #d0d7de;
+  --baseBorder: #d0d7de;
+  --baseBorderHover: #59636e;
+  --baseSolid: #1a56db;
+  --baseSolidHover: #1548b9;
+  --baseText: #1f2328;
+  --baseTextContrast: #ffffff;
+  --accentBase: #f5f7f9;
+  --accentBgSubtle: #e8ecf1;
+  --accentBg: #dce5ef;
+  --accentBgHover: #d0dce8;
+  --accentBgActive: #c2d2e2;
+  --accentLine: #9db8d3;
+  --accentBorder: #7aa4ce;
+  --accentBorderHover: #1a56db;
+  --accentSolid: #1a56db;
+  --accentSolidHover: #1548b9;
+  --accentText: #1a56db;
+  --accentTextContrast: #ffffff;
+  font-family: inherit;
+  background-color: var(--baseBase);
+}
+
+.mdxeditor.qamelot-markdown-editor-dark .mdxeditor-root-contenteditable,
+.mdxeditor.qamelot-markdown-editor-light .mdxeditor-root-contenteditable {
+  background-color: var(--baseBase);
+  color: var(--baseText);
+}
+
+.mdxeditor.qamelot-markdown-editor-dark .qamelot-markdown-toolbar,
+.mdxeditor.qamelot-markdown-editor-light .qamelot-markdown-toolbar {
+  background-color: var(--baseBgSubtle);
+}
+
+.qamelot-markdown-editor .qamelot-markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--baseLine);
+  background-color: var(--baseBgSubtle);
+}
+
+.qamelot-markdown-editor .qamelot-markdown-content {
+  min-height: 120px;
+  padding: 10px 12px;
+  background-color: var(--baseBase);
+  color: var(--baseText);
+  font-family: inherit;
+  font-size: var(--qamelot-markdown-font-size, 1rem);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.qamelot-markdown-editor .qamelot-markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.qamelot-markdown-editor .qamelot-markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.qamelot-markdown-editor:focus-within {
+  border-color: var(--accentSolid);
+  box-shadow: 0 0 0 1px var(--accentSolid);
+}
+
+.qamelot-markdown-code-editor {
+  display: grid;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid var(--baseBorder);
+  border-radius: 4px;
+  background: var(--baseBgSubtle);
+}
+
+.qamelot-code-input {
+  min-width: 0;
+  height: 96px;
+  min-height: 48px;
+  overflow: hidden;
+  resize: vertical;
+  border: 1px solid var(--baseBorder);
+  border-radius: 4px;
+  background: var(--baseBase);
+  color: var(--baseText);
+  font: 0.8125rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.qamelot-code-input:focus-within {
+  outline: 1px solid var(--accentSolid);
+}
+
+.qamelot-code-input .cm-editor {
+  height: 100%;
+}
+
+.qamelot-code-input .cm-editor.cm-focused {
+  outline: none;
+}
+
+.qamelot-code-input .cm-scroller {
+  font: inherit;
+}
+
+.qamelot-code-input .cm-content {
+  padding: 8px 4px;
+}
