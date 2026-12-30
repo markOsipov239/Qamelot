@@ -29,7 +29,7 @@ import {
   type TestResultRetry,
   type TestResultStatus,
   type TestResultStep,
-  type ProjectAutoTestExportField,
+  type ProjectAutoTestExportKey,
   type TestStats,
   type TestStatsQuery,
   type Testrun,
@@ -439,7 +439,7 @@ export class ResultsStore {
     testRunId: string,
     resultId: string,
     attempt: number,
-    fields: readonly ProjectAutoTestExportField[],
+    fields: readonly ProjectAutoTestExportKey[],
   ): Promise<string | null> {
     const row = await this.findResult(projectId, testRunId, resultId, "");
     if (!row?.caseId) return null;
@@ -465,7 +465,7 @@ export class ResultsStore {
       .from(projects).where(eq(projects.id, row.projectId)).limit(1);
     if (!project?.enabled) return;
     await this.exportToTestcase(row.projectId, row.testRunId, row.id, attempt,
-      project.fields as ProjectAutoTestExportField[]);
+      project.fields as ProjectAutoTestExportKey[]);
   }
 
   async review(projectId: number, testRunId: string, resultId: string, resolution: QaResolution): Promise<TestResult | null> {

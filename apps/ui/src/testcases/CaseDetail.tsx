@@ -596,6 +596,8 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
     },
   };
   const templateNames = new Map(stepTemplates.map((template) => [template.id, template.name]));
+  const baseFieldVisible = (sectionId: string, fieldId: string) =>
+    !(fieldSections.find((section) => section.id === sectionId)?.hiddenFieldIds ?? []).includes(fieldId);
   const saveTemplate = async (name: string, step: TestcaseStep, templateId?: string) => {
     const saved = await onSaveStepTemplate({ name, step }, templateId);
     if (templateRequest?.kind === "save") {
@@ -622,8 +624,8 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
           <Box sx={{ flex: "0 1 auto", minWidth: 0 }}>
             <InlineText label="Title" value={item.title} editable={fieldEditable} disabled={saving} variant="h6" onSave={(title) => save({ title })} />
           </Box>
-          <TestcaseStatusChip status={item.status} editable={editable} disabled={saving}
-            onChange={(status) => { void save({ status }).catch(() => undefined); }} />
+          {baseFieldVisible("general", "status") && <TestcaseStatusChip status={item.status} editable={editable} disabled={saving}
+            onChange={(status) => { void save({ status }).catch(() => undefined); }} />}
         </Box>
         <Box sx={{ flex: 1 }} />
         {editable && <Button startIcon={<Play size={15} />} size="small" disabled={saving}
@@ -658,30 +660,31 @@ export function CaseDetail({ item, standalone, sections, rootName, fieldSections
           let content: ReactNode;
           if (section.id === "automation") {
             content = <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 3.5, rowGap: 2 }}>
-          <MetaField label="Automation status"><TestcaseAutomationStatusChip status={item.automationStatus} editable={editable} disabled={saving}
+          {baseFieldVisible(section.id, "automationStatus") && <MetaField label="Automation status"><TestcaseAutomationStatusChip status={item.automationStatus} editable={editable} disabled={saving}
                 onChange={(automationStatus) => { void save({ automationStatus }).catch(() => undefined); }} /></MetaField>
-              <MetaField label="Linked automated test"><InlineText label="Linked automated test" value={item.automatedTestName} editable={fieldEditable} disabled={saving}
-                onSave={(automatedTestName) => save({ automatedTestName })} /></MetaField>
+              }
+              {baseFieldVisible(section.id, "automatedTestName") && <MetaField label="Linked automated test"><InlineText label="Linked automated test" value={item.automatedTestName} editable={fieldEditable} disabled={saving}
+                onSave={(automatedTestName) => save({ automatedTestName })} /></MetaField>}
               {customFieldsIn("automation")}
             </Box>;
           } else if (section.id === "source") {
             content = <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 3.5, rowGap: 2 }}>
-              <MetaField label="Source"><InlineSelect value={item.source} label="Source" editable={fieldEditable} disabled={saving} options={["qamelot", "external"]}
-                onSave={(source) => save({ source })} /></MetaField>
-              <MetaField label="External ID"><InlineText label="External ID" value={item.externalId} editable={fieldEditable} disabled={saving}
-                onSave={(externalId) => save({ externalId })} /></MetaField>
-              <MetaField label="External link"><InlineText label="External link" value={item.externalUrl} editable={fieldEditable} disabled={saving}
+              {baseFieldVisible(section.id, "source") && <MetaField label="Source"><InlineSelect value={item.source} label="Source" editable={fieldEditable} disabled={saving} options={["qamelot", "external"]}
+                onSave={(source) => save({ source })} /></MetaField>}
+              {baseFieldVisible(section.id, "externalId") && <MetaField label="External ID"><InlineText label="External ID" value={item.externalId} editable={fieldEditable} disabled={saving}
+                onSave={(externalId) => save({ externalId })} /></MetaField>}
+              {baseFieldVisible(section.id, "externalUrl") && <MetaField label="External link"><InlineText label="External link" value={item.externalUrl} editable={fieldEditable} disabled={saving}
                 onSave={(externalUrl) => save({ externalUrl })} />
                 {!editable && /^https?:\/\//i.test(item.externalUrl) && <Link href={item.externalUrl} target="_blank" rel="noreferrer" variant="caption">Open link <ExternalLink size={12} /></Link>}
-              </MetaField>
+              </MetaField>}
               {customFieldsIn("source")}
             </Box>;
           } else if (section.id === "general") {
             content = <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 3.5, rowGap: 2 }}>
-              <MetaField label="Team" compact><InlineTeamSelect value={item.team} options={teamOptions} editable={editable} saving={saving}
-                onSave={(team) => save({ team })} /></MetaField>
-              <MetaField label="Tags"><InlineTagSelect value={item.tags} options={tagOptions} editable={editable} saving={saving}
-                onSave={(tags) => save({ tags: [...new Set(tags)] })} /></MetaField>
+              {baseFieldVisible(section.id, "team") && <MetaField label="Team" compact><InlineTeamSelect value={item.team} options={teamOptions} editable={editable} saving={saving}
+                onSave={(team) => save({ team })} /></MetaField>}
+              {baseFieldVisible(section.id, "tags") && <MetaField label="Tags"><InlineTagSelect value={item.tags} options={tagOptions} editable={editable} saving={saving}
+                onSave={(tags) => save({ tags: [...new Set(tags)] })} /></MetaField>}
               {customFieldsIn("general")}
             </Box>;
           } else {

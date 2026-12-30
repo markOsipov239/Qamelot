@@ -1,4 +1,4 @@
-import type { ProjectAutoTestExportField, TestResult, TestResultStep, TestcaseStep, TestcaseWrite } from "@qamelot/contracts";
+import type { ProjectAutoTestExportField, ProjectAutoTestExportKey, TestResult, TestResultStep, TestcaseStep, TestcaseWrite } from "@qamelot/contracts";
 
 /** Values currently available from a runner result. Extend this source map as runner metadata grows. */
 export function testcaseExportValues(result: TestResult, steps: TestResultStep[]): Partial<TestcaseWrite> {
@@ -15,12 +15,13 @@ export function testcaseExportValues(result: TestResult, steps: TestResultStep[]
 export function testcaseExportPatch(
   result: TestResult,
   steps: TestResultStep[],
-  fields: readonly ProjectAutoTestExportField[],
+  fields: readonly ProjectAutoTestExportKey[],
 ): Partial<TestcaseWrite> {
   const values = testcaseExportValues(result, steps);
   const patch: Partial<TestcaseWrite> = {};
   for (const field of fields) {
-    const value = values[field];
+    if (field.startsWith("customField:")) continue;
+    const value = values[field as ProjectAutoTestExportField];
     if (value !== undefined) Object.assign(patch, { [field]: value });
   }
   return patch;

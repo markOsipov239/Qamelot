@@ -71,7 +71,7 @@ export function UserEditPage({
   });
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 640 }}>
+      <Stack spacing={2} sx={{ width: "100%", maxWidth: 900, mx: "auto" }}>
       <Typography variant="h5" component="h1" sx={{ mb: `${headingGap}px` }}>
         {profile.data?.displayName ?? "User"}
       </Typography>
@@ -98,6 +98,7 @@ export function UserEditPage({
           onChange={setDraft}
           onRoles={setRoleDraft}
           onSubmit={() => save.mutate()}
+          onCancel={() => onNavigate("/admin/users")}
           onDelete={
             user.access.globalAdmin && !roles.data.superadmin && user.id !== userId
               ? () => remove.mutate()

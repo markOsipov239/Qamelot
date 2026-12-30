@@ -1,9 +1,13 @@
-import { Alert, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, Checkbox, createFilterOptions, FormControlLabel, IconButton, Pagination, Stack, TextField, Typography } from "@mui/material";
 import type { DirectoryUser, GroupUpdate, Project } from "@qamelot/contracts";
+import { useState } from "react";
+import { X } from "lucide-react";
 
 import { DeleteButton } from "../confirm/DeleteButton";
 import type { AppUser } from "../user/user";
 import { RoleFields, type RoleDraft } from "./RoleFields";
+
+const filterMemberOptions = createFilterOptions<DirectoryUser>({ limit: 50 });
 
 export type GroupDraft = {
   name: string;
@@ -51,6 +55,19 @@ export function GroupForm({
   onSubmit: () => void;
   onDelete?: () => void;
 }) {
+  const [memberSearch, setMemberSearch] = useState("");
+  const [memberPage, setMemberPage] = useState(1);
+  const memberPageSize = 10;
+  const userById = new Map(users.map((item) => [item.id, item]));
+  const selectedMembers = value.memberIds
+    .map((id) => ({ id, user: userById.get(id) }))
+    .sort((left, right) => (left.user?.displayName ?? left.id).localeCompare(right.user?.displayName ?? right.id));
+  const visibleMembers = selectedMembers.slice((memberPage - 1) * memberPageSize, memberPage * memberPageSize);
+  const updateMembers = (memberIds: string[]) => {
+    onChange({ ...value, memberIds });
+    setMemberPage((page) => Math.min(page, Math.max(1, Math.ceil(memberIds.length / memberPageSize))));
+  };
+
   return (
     <Stack spacing={1.5}>
       <TextField
@@ -59,25 +76,47 @@ export function GroupForm({
         onChange={(event) => onChange({ ...value, name: event.target.value })}
       />
       <Typography variant="h6">Members</Typography>
-      {users.map((item) => (
-        <FormControlLabel
-          key={item.id}
-          control={
-            <Checkbox
-              checked={value.memberIds.includes(item.id)}
-              onChange={(event) =>
-                onChange({
-                  ...value,
-                  memberIds: event.target.checked
-                    ? [...value.memberIds, item.id]
-                    : value.memberIds.filter((id) => id !== item.id),
-                })
-              }
-            />
-          }
-          label={`${item.displayName} (${item.username})`}
-        />
-      ))}
+      <Autocomplete
+        size="small"
+        options={users.filter((item) => !value.memberIds.includes(item.id))}
+        value={null}
+        inputValue={memberSearch}
+        onInputChange={(_, input) => setMemberSearch(input)}
+        filterOptions={(options, state) => state.inputValue.trim() ? filterMemberOptions(options, state) : []}
+        onChange={(_, item) => {
+          if (item) updateMembers([...value.memberIds, item.id]);
+          setMemberSearch("");
+        }}
+        getOptionLabel={(item) => `${item.displayName} (@${item.username})`}
+        isOptionEqualToValue={(left, right) => left.id === right.id}
+        renderInput={(params) => <TextField {...params} label="Add member" placeholder="Search users" />}
+        noOptionsText={memberSearch.trim() ? "No matching users" : "Start typing to search"}
+      />
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Typography variant="body2" color="text.secondary">
+          {value.memberIds.length} {value.memberIds.length === 1 ? "member" : "members"}
+        </Typography>
+      </Stack>
+      {visibleMembers.length ? visibleMembers.map(({ id, user: member }) => (
+        <Stack key={id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 0.5, borderBottom: 1, borderColor: "divider" }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ overflowWrap: "anywhere" }}>{member?.displayName ?? "Unknown user"}</Typography>
+            <Typography variant="body2" color="text.secondary">{member ? `@${member.username}` : id}</Typography>
+          </Box>
+          <IconButton size="small" aria-label={`Remove ${member?.displayName ?? "user"} from group`}
+            onClick={() => updateMembers(value.memberIds.filter((memberId) => memberId !== id))}>
+            <X size={16} aria-hidden />
+          </IconButton>
+        </Stack>
+      )) : (
+        <Typography variant="body2" color="text.secondary">No members in this group</Typography>
+      )}
+      {selectedMembers.length > memberPageSize ? (
+        <Stack direction="row" justifyContent="flex-end">
+          <Pagination size="small" count={Math.ceil(selectedMembers.length / memberPageSize)} page={memberPage}
+            onChange={(_, page) => setMemberPage(page)} showFirstButton showLastButton />
+        </Stack>
+      ) : null}
       {user.access.superadmin || value.roles.globalAdmin ? (
         <FormControlLabel
           control={

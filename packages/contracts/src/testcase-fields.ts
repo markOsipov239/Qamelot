@@ -12,13 +12,14 @@ export const testcaseFieldSectionSchema = z.object({
   id: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(100),
   visible: z.boolean().default(true),
+  hiddenFieldIds: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
 });
 
 export const defaultTestcaseFieldSections: TestcaseFieldSection[] = [
-  { id: "general", name: "General", visible: true },
-  { id: "automation", name: "Automation", visible: true },
-  { id: "source", name: "Source", visible: true },
-  { id: "other", name: "Other", visible: true },
+  { id: "general", name: "General", visible: true, hiddenFieldIds: [] },
+  { id: "automation", name: "Automation", visible: true, hiddenFieldIds: [] },
+  { id: "source", name: "Source", visible: true, hiddenFieldIds: [] },
+  { id: "other", name: "Other", visible: true, hiddenFieldIds: [] },
 ];
 
 export const testcaseFieldOptionSchema = z.object({

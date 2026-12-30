@@ -60,7 +60,7 @@ export class AuthController {
     const session = await this.open(cookie);
     const parsed = userWriteSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException("Invalid request");
+      throw new BadRequestException(parsed.error.issues.map((issue) => `${issue.path.join(".") || "request"}: ${issue.message}`).join("; "));
     }
     try {
       const password = parsed.data.password?.trim() ? await hashPassword(parsed.data.password) : undefined;

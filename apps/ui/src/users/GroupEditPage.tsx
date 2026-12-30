@@ -63,7 +63,7 @@ export function GroupEditPage({
   const editable = group.data ? canManageGroup(user.access, group.data) : false;
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 640 }}>
+      <Stack spacing={2} sx={{ width: "100%", maxWidth: 900, mx: "auto" }}>
       <Typography variant="h5" component="h1" sx={{ mb: `${headingGap}px` }}>
         {group.data?.name ?? "Group"}
       </Typography>

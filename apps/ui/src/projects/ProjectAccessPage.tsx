@@ -7,7 +7,7 @@ import {
   canAdminProject, projectRoles, type ProjectAccess, type ProjectAccessWrite, type ProjectRole,
 } from "@qamelot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, Plus, Search, Trash2, UserRound, UsersRound } from "lucide-react";
+import { Plus, Search, Trash2, UserRound, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDeleteDialog } from "../confirm/ConfirmDeleteDialog";
@@ -17,7 +17,7 @@ import { roleDescriptions, roleNames } from "../users/projectRoles";
 import { GrantAccessDialog } from "./GrantAccessDialog";
 import { fetchProjectAccess, saveProjectAccess } from "./projectAccess";
 
-type Props = { projectId: number; user: AppUser; onNavigate: (href: string) => void };
+type Props = { projectId: number; user: AppUser; onNavigate: (href: string) => void; embedded?: boolean };
 type AccessRow = ProjectAccessWrite & {
   label: string;
   detail: string;
@@ -58,7 +58,7 @@ export function ProjectAccessPage(props: Props) {
     : <DataError message="Only project admins can manage access." />;
 }
 
-function ProjectAccess({ projectId, user, onNavigate }: Props) {
+function ProjectAccess({ projectId, user, onNavigate, embedded = false }: Props) {
   const client = useQueryClient();
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
@@ -84,16 +84,17 @@ function ProjectAccess({ projectId, user, onNavigate }: Props) {
     [row.label, row.detail, ...row.sources, roleNames[row.effective]].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
-    <Stack spacing={2} sx={{ maxWidth: 1120, minWidth: 0 }}>
-      <Stack direction="row" spacing={1} alignItems="center">
+    <Stack spacing={2} sx={{ width: "100%", maxWidth: embedded ? "100%" : 1120, minWidth: 0 }}>
+      {!embedded && <Stack direction="row" spacing={1} alignItems="center">
         <Typography variant="h5" component="h1">Project access</Typography>
-        <Tooltip arrow placement="bottom-start" title={
-          <Stack spacing={1} sx={{ p: 0.75 }}>
-            {projectRoles.map((key) => <Box key={key}><b>{roleNames[key]}</b> — {roleDescriptions[key]}</Box>)}
-          </Stack>
-        }>
-          <IconButton size="small" aria-label="Project role permissions"><CircleHelp size={17} /></IconButton>
-        </Tooltip>
+      </Stack>}
+      <Stack spacing={0.25} sx={{ mb: 0.5 }}>
+        {projectRoles.map((key) => <Typography key={key} variant="body2" color="text.secondary">
+          <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>{roleNames[key]}</Box> — {roleDescriptions[key]}
+        </Typography>)}
+        <Typography variant="body2" color="text.secondary" sx={{ pt: 0.5 }}>
+          Global access takes priority, followed by the highest group role, then the direct role.
+        </Typography>
       </Stack>
       <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} justifyContent="space-between">
         <TextField
@@ -171,9 +172,6 @@ function ProjectAccess({ projectId, user, onNavigate }: Props) {
         </Table>
         {!rows.length ? <Typography sx={{ py: 3 }} textAlign="center" color="text.secondary">No matching people or groups</Typography> : null}
       </TableContainer>
-      <Typography variant="body2" color="text.secondary">
-        Global access takes priority, followed by the highest group role, then the direct role.
-      </Typography>
       {adding ? (
         <GrantAccessDialog access={access.data} pending={save.isPending} error={save.error?.message}
           onClose={() => { setAdding(false); save.reset(); }} onSubmit={(patch) => save.mutate(patch)} />

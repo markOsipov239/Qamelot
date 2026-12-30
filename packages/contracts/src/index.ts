@@ -129,6 +129,7 @@ export {
   parseProjectId,
   projectAvatarLimit,
   projectAutoTestExportFields,
+  projectAutoTestExportFieldSchema,
   projectAutoTestExportFieldLabels,
   projectDescriptionLimit,
   projectIdSchema,
@@ -138,6 +139,7 @@ export {
   projectWriteSchema,
   type Project,
   type ProjectAutoTestExportField,
+  type ProjectAutoTestExportKey,
   type ProjectWrite,
 } from "./projects.js";
 export {

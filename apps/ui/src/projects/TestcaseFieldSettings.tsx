@@ -1,9 +1,12 @@
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem,
-  Stack, Switch, TextField, Tooltip, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent,
+  DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Switch, TextField, Tooltip, Typography,
 } from "@mui/material";
 import {
   defaultTestcaseFieldSections,
+  projectAutoTestExportFieldLabels,
+  type ProjectAutoTestExportField,
+  type ProjectAutoTestExportKey,
   testcaseCustomFieldTypes,
   type TestcaseBaseOption,
   type TestcaseCustomField,
@@ -11,10 +14,11 @@ import {
   type TestcaseFieldOption,
   type TestcaseFieldSection,
 } from "@qamelot/contracts";
-import { FolderPlus, GripVertical, Plus, Trash2 } from "lucide-react";
+import { Bot, Eye, EyeOff, FolderPlus, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { FieldOptionBadge, IconPicker } from "../components/FieldOptionControls";
+import { ProjectSettingsSection } from "./ProjectSettingsSection";
 
 const builtinSectionIds = new Set(defaultTestcaseFieldSections.map((section) => section.id));
 const fieldTypeLabels: Record<TestcaseCustomFieldType, string> = {
@@ -37,19 +41,74 @@ function newField(sectionId: string): TestcaseCustomField {
   return { id: newId(), name: "", sectionId, type: "text", options: [] };
 }
 
-export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOptions, disabled, onChange }: {
+export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOptions, autoTestExportEnabled, autoTestExportFields,
+  onAutoTestExportEnabledChange, onAutoTestExportFieldsChange, disabled, onChange, showTopBorder = true }: {
   sections: TestcaseFieldSection[];
   fields: TestcaseCustomField[];
   teamOptions: TestcaseBaseOption[];
   tagOptions: TestcaseBaseOption[];
+  autoTestExportEnabled: boolean;
+  autoTestExportFields: ProjectAutoTestExportKey[];
+  onAutoTestExportEnabledChange: (enabled: boolean) => void;
+  onAutoTestExportFieldsChange: (fields: ProjectAutoTestExportKey[]) => void;
   disabled: boolean;
   onChange: (sections: TestcaseFieldSection[], fields: TestcaseCustomField[], teamOptions: TestcaseBaseOption[], tagOptions: TestcaseBaseOption[]) => void;
+  showTopBorder?: boolean;
 }) {
   const [sectionName, setSectionName] = useState("");
   const [sectionIssue, setSectionIssue] = useState("");
   const [editingField, setEditingField] = useState<TestcaseCustomField | null>(null);
   const [draggingSectionId, setDraggingSectionId] = useState<string | null>(null);
   const [dropSectionId, setDropSectionId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [editingBaseOptions, setEditingBaseOptions] = useState<"team" | "tags" | null>(null);
+
+  const setFieldVisible = (sectionId: string, fieldId: string, visible: boolean) => onChange(
+    sections.map((section) => section.id !== sectionId ? section : {
+      ...section,
+      hiddenFieldIds: visible
+        ? (section.hiddenFieldIds ?? []).filter((id) => id !== fieldId)
+        : [...new Set([...(section.hiddenFieldIds ?? []), fieldId])],
+    }), fields, teamOptions, tagOptions,
+  );
+  const setExportEnabledFor = (field: ProjectAutoTestExportKey, checked: boolean) => onAutoTestExportFieldsChange(checked
+    ? [...new Set([...autoTestExportFields, field])]
+    : autoTestExportFields.filter((item) => item !== field));
+  const exportControl = (field: ProjectAutoTestExportKey, label: string) => {
+    const checked = autoTestExportFields.includes(field);
+    return <Tooltip title={checked ? `Allow automated results to update ${label}` : `Do not sync ${label}`}>
+      <span><IconButton size="small" aria-label={`${checked ? "Disable" : "Enable"} automated sync for ${label}`}
+        aria-pressed={checked} disabled={disabled || !autoTestExportEnabled} onClick={() => setExportEnabledFor(field, !checked)}
+        sx={{ color: checked ? "primary.main" : "text.secondary" }}>
+        <Bot size={16} />
+      </IconButton></span>
+    </Tooltip>;
+  };
+  const visibilityControl = (section: TestcaseFieldSection, id: string, label: string) => {
+    const visible = !(section.hiddenFieldIds ?? []).includes(id);
+    return <Tooltip title={`${visible ? "Hide" : "Show"} ${label}`}>
+      <span><IconButton size="small" aria-label={`${visible ? "Hide" : "Show"} ${label}`} aria-pressed={visible}
+        disabled={disabled} onClick={() => setFieldVisible(section.id, id, !visible)}
+        sx={{ color: visible ? "success.main" : "action.disabled" }}>
+        {visible ? <Eye size={16} /> : <EyeOff size={16} />}
+      </IconButton></span>
+    </Tooltip>;
+  };
+  const defaultField = (section: TestcaseFieldSection, id: string, label: string, type: string,
+    exportField?: ProjectAutoTestExportField, editBaseOptions?: "team" | "tags") => <Stack key={id} direction="row" alignItems="center"
+      spacing={0.75} sx={{ minHeight: 34, px: 0.5, borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+      <Stack direction="row" alignItems="baseline" spacing={0.75} sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>{`Basic ${type}`}</Typography>
+      </Stack>
+      <Box sx={{ flex: 1 }} />
+      {exportField && exportControl(exportField, label)}
+      {editBaseOptions && <Tooltip title={`Configure ${label} options`}>
+        <span><IconButton size="small" aria-label={`Configure ${label} options`} disabled={disabled}
+          onClick={() => setEditingBaseOptions(editBaseOptions)}><Pencil size={15} /></IconButton></span>
+      </Tooltip>}
+      {visibilityControl(section, id, label)}
+    </Stack>;
 
   const addSection = () => {
     const name = sectionName.trim();
@@ -89,36 +148,72 @@ export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOption
     setEditingField(null);
   };
 
-  const removeField = (fieldId: string) => onChange(sections, fields.filter((field) => field.id !== fieldId), teamOptions, tagOptions);
+  const removeField = (fieldId: string) => {
+    onChange(sections, fields.filter((field) => field.id !== fieldId), teamOptions, tagOptions);
+    onAutoTestExportFieldsChange(autoTestExportFields.filter((item) => item !== `customField:${fieldId}`));
+  };
 
-  return <Stack spacing={1.25} sx={{ pt: 2, borderTop: 1, borderColor: "divider" }}>
-    <Box>
-      <Typography variant="h6">Testcase fields</Typography>
-      <Typography variant="body2" color="text.secondary">
-        Organize testcase fields into sections. Custom fields must belong to a section.
-      </Typography>
-    </Box>
+  return <ProjectSettingsSection title="Testcase fields" expanded={expanded} onChange={setExpanded} showTopBorder={showTopBorder}>
+      <Stack spacing={1.25}>
+        <Stack spacing={0.25}>
+          <FormControlLabel control={<Switch checked={autoTestExportEnabled} disabled={disabled}
+            onChange={(_, checked) => onAutoTestExportEnabledChange(checked)} />}
+            label="Sync successful automated test results to test cases" />
+          <Typography variant="body2" color="text.secondary">Choose which mapped test case fields the exporter may replace when a test passes.</Typography>
+        </Stack>
 
-    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "flex-start" }}>
-      <TextField size="small" fullWidth label="New section" value={sectionName} disabled={disabled}
-        error={Boolean(sectionIssue)} helperText={sectionIssue || "Additional sections appear after the default sections."}
-        onChange={(event) => { setSectionName(event.target.value); setSectionIssue(""); }}
-        onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSection(); } }} />
-      <Button variant="outlined" startIcon={<FolderPlus size={16} />} disabled={disabled || !sectionName.trim()}
-        onClick={addSection} sx={{ minWidth: 140, height: 40 }}>Add section</Button>
-    </Stack>
+        <Box sx={{ p: 1.25, border: 1, borderColor: "divider", borderRadius: 1 }}>
+          <Typography variant="subtitle2" fontWeight={600}>Base fields outside sections</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+            These basic fields are displayed outside the sections on each test case.
+          </Typography>
+          <Stack>
+            {([
+              ["caseKey", "text"], ["title", "text"], ["description", "text area"], ["preconditions", "text area"],
+              ["steps", "steps"], ["sectionId", "section"],
+            ] as const).map(([field, type]) => <Stack key={field} direction="row" alignItems="center" spacing={0.75}
+              sx={{ minHeight: 34, px: 0.5, borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+              <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{projectAutoTestExportFieldLabels[field]}</Typography>
+              <Typography variant="caption" color="text.secondary">{`Basic ${type}`}</Typography>
+              <Box sx={{ flex: 1 }} />
+              {exportControl(field, projectAutoTestExportFieldLabels[field])}
+            </Stack>)}
+          </Stack>
+        </Box>
 
-    <Stack spacing={1}>
-      <Typography variant="subtitle2">Base field options</Typography>
-      <OptionEditor label="Team options" values={teamOptions} disabled={disabled}
-        onChange={(next) => onChange(sections, fields, next, tagOptions)} />
-      <OptionEditor label="Tag options" values={tagOptions} disabled={disabled}
-        onChange={(next) => onChange(sections, fields, teamOptions, next)} />
-    </Stack>
+        <Box sx={{ pt: 0.5 }}>
+          <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 0.75 }}>Sections</Typography>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "flex-start" }}>
+            <TextField size="small" fullWidth label="New section" value={sectionName} disabled={disabled}
+              error={Boolean(sectionIssue)} helperText={sectionIssue || "Additional sections appear after the default sections."}
+              onChange={(event) => { setSectionName(event.target.value); setSectionIssue(""); }}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSection(); } }} />
+            <Button variant="outlined" startIcon={<FolderPlus size={16} />} disabled={disabled || !sectionName.trim()}
+              onClick={addSection} sx={{ minWidth: 156, height: 40, whiteSpace: "nowrap", flexShrink: 0 }}>Add section</Button>
+          </Stack>
+        </Box>
 
-    {sections.map((section) => {
+        {sections.map((section) => {
       const sectionFields = fields.filter((field) => field.sectionId === section.id);
       const builtin = builtinSectionIds.has(section.id);
+      const baseFields = section.id === "general"
+        ? <>
+          {defaultField(section, "status", "Status", "single select · 5 options", "status")}
+          {defaultField(section, "team", "Team", `single select · ${teamOptions.length} options`, "team", "team")}
+          {defaultField(section, "tags", "Tags", `multi select · ${tagOptions.length} options`, "tags", "tags")}
+        </>
+        : section.id === "automation"
+          ? <>
+            {defaultField(section, "automationStatus", "Automation status", "single select · 2 options", "automationStatus")}
+            {defaultField(section, "automatedTestName", "Linked automated test", "text", "automatedTestName")}
+          </>
+          : section.id === "source"
+            ? <>
+              {defaultField(section, "source", "Source", "single select · 2 options", "source")}
+              {defaultField(section, "externalId", "External ID", "text", "externalId")}
+              {defaultField(section, "externalUrl", "External link", "link", "externalUrl")}
+            </>
+            : null;
       return <Box key={section.id} onDragOver={(event) => {
         if (draggingSectionId && draggingSectionId !== section.id) {
           event.preventDefault();
@@ -132,7 +227,7 @@ export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOption
         setDropSectionId(null);
       }} sx={{ p: 1.25, border: 1, borderColor: dropSectionId === section.id ? "primary.main" : "divider", borderRadius: 1,
         opacity: draggingSectionId === section.id ? 0.6 : 1, transition: "border-color 120ms, opacity 120ms" }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.75 }}>
+        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.5 }}>
           <Tooltip title="Drag to reorder">
             <span draggable={!disabled} aria-label={`Reorder ${section.name} section`} onDragStart={(event) => {
               event.dataTransfer.effectAllowed = "move";
@@ -145,8 +240,15 @@ export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOption
           </Tooltip>
           <Typography variant="subtitle2" fontWeight={600} sx={{ flex: 1 }}>{section.name}</Typography>
           {builtin && <Typography variant="caption" color="text.secondary">Default</Typography>}
-          <FormControlLabel sx={{ mr: 0, ml: 0.25 }} label="Visible" control={<Switch size="small" checked={section.visible !== false}
-            disabled={disabled} onChange={(_, visible) => onChange(sections.map((item) => item.id === section.id ? { ...item, visible } : item), fields, teamOptions, tagOptions)} />} />
+          <Tooltip title={`${section.visible !== false ? "Hide" : "Show"} ${section.name} section`}>
+            <span><IconButton size="small" aria-label={`${section.visible !== false ? "Hide" : "Show"} ${section.name} section`}
+              aria-pressed={section.visible !== false} disabled={disabled}
+              onClick={() => onChange(sections.map((item) => item.id === section.id
+                ? { ...item, visible: item.visible === false } : item), fields, teamOptions, tagOptions)}
+              sx={{ color: section.visible !== false ? "success.main" : "action.disabled" }}>
+              {section.visible !== false ? <Eye size={16} /> : <EyeOff size={16} />}
+            </IconButton></span>
+          </Tooltip>
           {!builtin && <Tooltip title="Delete section; its fields move to Other">
             <span><IconButton size="small" disabled={disabled} aria-label={`Delete ${section.name} section`}
               onClick={() => removeSection(section.id)}><Trash2 size={15} /></IconButton></span>
@@ -154,18 +256,24 @@ export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOption
           <Button size="small" startIcon={<Plus size={15} />} disabled={disabled}
             onClick={() => setEditingField(newField(section.id))}>Add field</Button>
         </Stack>
-        {sectionFields.length === 0
-          ? <Typography variant="caption" color="text.secondary">No custom fields</Typography>
-          : <Stack spacing={0.5}>
-            {sectionFields.map((field) => <Stack key={field.id} direction="row" alignItems="center" spacing={1}>
-              <Typography variant="body2" sx={{ flex: 1 }}>{field.name}</Typography>
-              <Typography variant="caption" color="text.secondary">{fieldTypeLabels[field.type]}</Typography>
-              {(field.type === "select" || field.type === "multiSelect") &&
-                <Typography variant="caption" color="text.secondary">{field.options.length} options</Typography>}
+        <Stack>
+          {baseFields}
+          {sectionFields.length > 0 && <Typography variant="caption" color="text.secondary" sx={{ pt: 0.75, pb: 0.25 }}>Custom fields</Typography>}
+          {sectionFields.length > 0 && <Stack>
+            {sectionFields.map((field) => <Stack key={field.id} direction="row" alignItems="center" spacing={0.75}
+              sx={{ minHeight: 34, px: 0.5, borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+              <Stack direction="row" alignItems="baseline" spacing={0.75} sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{field.name}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+                  {fieldTypeLabels[field.type]}{(field.type === "select" || field.type === "multiSelect") ? ` · ${field.options.length} options` : ""}
+                </Typography>
+              </Stack>
+              <Box sx={{ flex: 1 }} />
+              {exportControl(`customField:${field.id}`, field.name)}
               <Tooltip title={`Edit ${field.name}`}>
                 <span><IconButton size="small" disabled={disabled} aria-label={`Edit ${field.name}`}
                   onClick={() => setEditingField({ ...field, options: field.options.map((option) => ({ ...option })) })}>
-                  <span style={{ fontSize: 13 }}>✎</span>
+                  <Pencil size={15} />
                 </IconButton></span>
               </Tooltip>
               <Tooltip title={`Delete ${field.name}`}>
@@ -174,11 +282,23 @@ export function TestcaseFieldSettings({ sections, fields, teamOptions, tagOption
               </Tooltip>
             </Stack>)}
           </Stack>}
+          {!baseFields && sectionFields.length === 0 && <Typography variant="caption" color="text.secondary">No fields in this section</Typography>}
+        </Stack>
       </Box>;
-    })}
-
-    <FieldDialog field={editingField} sections={sections} disabled={disabled} onSave={saveField} onClose={() => setEditingField(null)} />
-  </Stack>;
+        })}
+        <FieldDialog field={editingField} sections={sections} disabled={disabled} onSave={saveField} onClose={() => setEditingField(null)} />
+        <Dialog open={editingBaseOptions !== null} onClose={() => setEditingBaseOptions(null)} fullWidth maxWidth="md">
+          <DialogTitle>Configure {editingBaseOptions === "team" ? "Team" : "Tags"} options</DialogTitle>
+          <DialogContent dividers>
+            {editingBaseOptions === "team" && <OptionEditor label="Team" values={teamOptions} disabled={disabled}
+              onChange={(next) => onChange(sections, fields, next, tagOptions)} />}
+            {editingBaseOptions === "tags" && <OptionEditor label="Tags" values={tagOptions} disabled={disabled}
+              onChange={(next) => onChange(sections, fields, teamOptions, next)} />}
+          </DialogContent>
+          <DialogActions><Button onClick={() => setEditingBaseOptions(null)}>Done</Button></DialogActions>
+        </Dialog>
+      </Stack>
+  </ProjectSettingsSection>;
 }
 
 function OptionEditor({ label, values, disabled, onChange }: {

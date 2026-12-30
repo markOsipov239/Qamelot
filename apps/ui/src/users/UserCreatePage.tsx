@@ -37,7 +37,7 @@ export function UserCreatePage({
   }
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 640 }}>
+      <Stack spacing={2} sx={{ width: "100%", maxWidth: 900, mx: "auto" }}>
       <Typography variant="h5" component="h1" sx={{ mb: `${headingGap}px` }}>
         New user
       </Typography>
@@ -55,6 +55,7 @@ export function UserCreatePage({
         onChange={setDraft}
         onRoles={() => undefined}
         onSubmit={() => save.mutate()}
+        onCancel={() => onNavigate("/admin/users")}
       />
     </Stack>
   );

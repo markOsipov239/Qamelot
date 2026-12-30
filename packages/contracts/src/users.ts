@@ -11,7 +11,10 @@ import {
 export const userNameLimit = 80;
 export const userPasswordLimit = 200;
 export const userAvatarLimit = projectAvatarLimit;
-const userEmailSchema = z.union([z.literal(""), z.string().trim().email().max(254)]);
+const userEmailSchema = z.preprocess(
+  (value) => typeof value === "string" && value.trim() === "" ? "" : value,
+  z.union([z.literal(""), z.string().trim().email().max(254)]),
+);
 
 export const projectRoleSchema = z.enum(projectRoles);
 
@@ -30,6 +33,7 @@ export const directoryUserSchema = z.object({
   superadmin: z.boolean(),
   projectIds: z.array(projectIdSchema),
   adminProjectIds: z.array(projectIdSchema),
+  projectRoles: z.array(userProjectRoleSchema).optional(),
 });
 
 export const directorySchema = z.object({

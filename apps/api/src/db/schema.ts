@@ -52,8 +52,10 @@ export const projects = pgTable("projects", {
   testcaseKeyPrefix: text("testcase_key_prefix"),
   testcaseRootSectionName: text("testcase_root_section_name").notNull().default("All cases"),
   testcaseFieldSections: jsonb("testcase_field_sections").$type<TestcaseFieldSection[]>().notNull()
-    .default([{ id: "general", name: "General", visible: true }, { id: "automation", name: "Automation", visible: true },
-      { id: "source", name: "Source", visible: true }, { id: "other", name: "Other", visible: true }]),
+    .default([{ id: "general", name: "General", visible: true, hiddenFieldIds: [] },
+      { id: "automation", name: "Automation", visible: true, hiddenFieldIds: [] },
+      { id: "source", name: "Source", visible: true, hiddenFieldIds: [] },
+      { id: "other", name: "Other", visible: true, hiddenFieldIds: [] }]),
   testcaseCustomFields: jsonb("testcase_custom_fields").$type<TestcaseCustomField[]>().notNull().default([]),
   testcaseTeamOptions: jsonb("testcase_team_options").$type<TestcaseBaseOption[]>().notNull().default([]),
   testcaseTagOptions: jsonb("testcase_tag_options").$type<TestcaseBaseOption[]>().notNull().default([]),

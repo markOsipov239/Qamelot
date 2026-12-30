@@ -1,13 +1,14 @@
-import { Alert, Autocomplete, Box, Button, Collapse, IconButton, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Button, IconButton, Stack, TextField, Typography } from "@mui/material";
 import { integrationSystem, type IntegrationRecord, type ProjectIntegrationRecord } from "@qamelot/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { checkProjectIntegration, deleteProjectIntegration } from "../api";
 import { ConfirmDeleteDialog } from "../confirm/ConfirmDeleteDialog";
 import { DataError } from "../DataError";
 import { integrationsAvailableToAdd } from "../projects/projectIntegrationDrafts";
+import { ProjectSettingsSection } from "../projects/ProjectSettingsSection";
 import { IntegrationIcon } from "./IntegrationIcon";
 
 export function ProjectIntegrations({
@@ -43,20 +44,7 @@ export function ProjectIntegrations({
     .filter((item): item is IntegrationRecord => item != null);
 
   return (
-    <Stack spacing={1.5} sx={{ mt: 2 }}>
-      <Stack direction="row" spacing={0.5} alignItems="center">
-        <IconButton
-          size="small"
-          aria-label={open ? "Hide integrations" : "Show integrations"}
-          onClick={() => setOpen((current) => !current)}
-        >
-          {open ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
-        </IconButton>
-        <Typography variant="h6" sx={{ cursor: "pointer" }} onClick={() => setOpen((current) => !current)}>
-          Integrations
-        </Typography>
-      </Stack>
-      <Collapse in={open}>
+    <ProjectSettingsSection title="Integrations" expanded={open} onChange={setOpen}>
         <Stack spacing={1.5}>
           {catalogError ? <DataError message={catalogError} /> : null}
           {boundError ? <DataError message={boundError} /> : null}
@@ -126,8 +114,7 @@ export function ProjectIntegrations({
             </Stack>
           ) : null}
         </Stack>
-      </Collapse>
-    </Stack>
+    </ProjectSettingsSection>
   );
 }
 

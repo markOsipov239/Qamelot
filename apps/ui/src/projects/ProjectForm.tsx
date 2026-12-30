@@ -1,8 +1,7 @@
-import { Alert, Checkbox, FormControlLabel, FormGroup, Stack, Switch, TextField, Typography } from "@mui/material";
+import { Alert, Box, Stack, TextField } from "@mui/material";
+import type { ReactNode } from "react";
 import {
   defaultTestcaseFieldSections,
-  projectAutoTestExportFieldLabels,
-  projectAutoTestExportFields,
   ruleTextLimit,
   type ProjectWrite,
 } from "@qamelot/contracts";
@@ -26,13 +25,35 @@ export function ProjectForm({
   error,
   projectId,
   onChange,
+  groupSettingsSections = false,
+  beforeTestcaseSettings,
+  afterTestcaseSettings,
 }: {
   value: ProjectWrite;
   pending: boolean;
   error: string | null;
   projectId?: number;
   onChange: (value: ProjectWrite) => void;
+  groupSettingsSections?: boolean;
+  beforeTestcaseSettings?: ReactNode;
+  afterTestcaseSettings?: ReactNode;
 }) {
+  const testcaseSettings = <TestcaseFieldSettings
+    sections={value.testcaseFieldSections}
+    fields={value.testcaseCustomFields}
+    teamOptions={value.testcaseTeamOptions}
+    tagOptions={value.testcaseTagOptions}
+    autoTestExportEnabled={value.autoTestExportEnabled}
+    autoTestExportFields={value.autoTestExportFields}
+    onAutoTestExportEnabledChange={(autoTestExportEnabled) => onChange({ ...value, autoTestExportEnabled })}
+    onAutoTestExportFieldsChange={(autoTestExportFields) => onChange({ ...value, autoTestExportFields })}
+    disabled={pending}
+    showTopBorder={!groupSettingsSections}
+    onChange={(testcaseFieldSections, testcaseCustomFields, testcaseTeamOptions, testcaseTagOptions) => onChange({
+      ...value, testcaseFieldSections, testcaseCustomFields, testcaseTeamOptions, testcaseTagOptions,
+    })}
+  />;
+
   return (
     <Stack spacing={1.5}>
       <AvatarField
@@ -69,37 +90,13 @@ export function ProjectForm({
         }}
         sx={rulesTextareaSx}
       />
-      <Stack spacing={0.75} sx={{ pt: 1 }}>
-        <FormControlLabel
-          control={<Switch checked={value.autoTestExportEnabled} onChange={(_, checked) => onChange({ ...value, autoTestExportEnabled: checked })} />}
-          label="Sync successful automated test results to test cases"
-        />
-        <Typography variant="body2" color="text.secondary">
-          Choose which test case fields an automated test may replace when it passes.
-        </Typography>
-        <FormGroup sx={{ pl: 2 }}>
-          {projectAutoTestExportFields.map((field) => (
-            <FormControlLabel key={field} control={<Checkbox size="small" checked={value.autoTestExportFields.includes(field)}
-              onChange={(_, checked) => onChange({
-                ...value,
-                autoTestExportFields: checked
-                  ? [...value.autoTestExportFields, field]
-                  : value.autoTestExportFields.filter((item) => item !== field),
-              })} />}
-              label={projectAutoTestExportFieldLabels[field]} />
-          ))}
-        </FormGroup>
-      </Stack>
-      <TestcaseFieldSettings
-        sections={value.testcaseFieldSections}
-        fields={value.testcaseCustomFields}
-        teamOptions={value.testcaseTeamOptions}
-        tagOptions={value.testcaseTagOptions}
-        disabled={pending}
-        onChange={(testcaseFieldSections, testcaseCustomFields, testcaseTeamOptions, testcaseTagOptions) => onChange({
-          ...value, testcaseFieldSections, testcaseCustomFields, testcaseTeamOptions, testcaseTagOptions,
-        })}
-      />
+      {groupSettingsSections ? (
+        <Box sx={{ borderTop: 1, borderBottom: 1, borderColor: "divider" }}>
+          {beforeTestcaseSettings}
+          {testcaseSettings}
+          {afterTestcaseSettings}
+        </Box>
+      ) : <>{beforeTestcaseSettings}{testcaseSettings}{afterTestcaseSettings}</>}
       {error ? <Alert severity="error">{error}</Alert> : null}
     </Stack>
   );

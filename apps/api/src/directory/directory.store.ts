@@ -501,6 +501,7 @@ export class DirectoryStore {
       superadmin: roles.superadmin,
       projectIds: roles.projects.map((item) => item.projectId),
       adminProjectIds: roles.projects.filter((item) => item.role === projectAdminRoleKey).map((item) => item.projectId),
+      projectRoles: roles.projects,
     };
   }
 

@@ -15,15 +15,21 @@ export const projectNameLimit = 120;
 export const projectDescriptionLimit = 2000;
 export const projectAvatarLimit = 200_000;
 export const projectAutoTestExportFields = [
-  "caseKey", "title", "description", "team", "externalUrl", "externalId", "preconditions", "steps", "tags",
+  "caseKey", "title", "description", "team", "source", "externalUrl", "externalId", "preconditions", "steps", "tags",
   "automationStatus", "automatedTestName", "sectionId", "status",
 ] as const;
 export type ProjectAutoTestExportField = (typeof projectAutoTestExportFields)[number];
+export type ProjectAutoTestExportKey = ProjectAutoTestExportField | `customField:${string}`;
+export const projectAutoTestExportFieldSchema = z.union([
+  z.enum(projectAutoTestExportFields),
+  z.string().regex(/^customField:[A-Za-z0-9_-]{1,80}$/).transform((value) => value as `customField:${string}`),
+]);
 export const projectAutoTestExportFieldLabels: Record<ProjectAutoTestExportField, string> = {
   caseKey: "Case key",
   title: "Title",
   description: "Description",
   team: "Team",
+  source: "Source",
   externalUrl: "External link",
   externalId: "External ID",
   preconditions: "Preconditions",
@@ -51,7 +57,7 @@ const projectWriteBaseSchema = z.object({
   avatar: z.string().max(projectAvatarLimit),
   rules: ruleTextSchema,
   autoTestExportEnabled: z.boolean().default(false),
-  autoTestExportFields: z.array(z.enum(projectAutoTestExportFields)).max(projectAutoTestExportFields.length)
+  autoTestExportFields: z.array(projectAutoTestExportFieldSchema).max(projectAutoTestExportFields.length + 500)
     .default(["title", "steps", "automationStatus", "automatedTestName"]),
   testcaseFieldSections: z.array(testcaseFieldSectionSchema).max(100)
     .default(() => defaultTestcaseFieldSections.map((section) => ({ ...section }))),

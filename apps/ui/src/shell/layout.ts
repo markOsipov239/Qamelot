@@ -440,12 +440,11 @@ export function projectHasQamelotTms(integrations: readonly { system: string }[]
   return integrations.some((item) => item.system === "qamelot");
 }
 
-export function projectSectionItems(projectId: number, qamelotTms: boolean, projectAdmin = false): NavItem[] {
+export function projectSectionItems(projectId: number, qamelotTms: boolean, _projectAdmin = false): NavItem[] {
   const base = `/projects/${projectId}`;
   const items: NavItem[] = [{ id: "qarantine", label: "Qarantine", href: `${base}/qarantine` }];
   items.push({ id: "testcases", label: "Test cases", href: `${base}/testcases` });
   items.push({ id: "test-runs", label: "Test runs", href: `${base}/test-runs` });
-  if (projectAdmin) items.push({ id: "access", label: "Access", href: `${base}/access` });
   items.push(
     { id: "stats", label: "Stats", href: `${base}/stats` },
     { id: "testruns", label: "Launches", href: `${base}/testruns` },

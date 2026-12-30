@@ -16,7 +16,9 @@ import { DataError } from "../DataError";
 import { ProjectIntegrations } from "../integrations/ProjectIntegrations";
 import { headingGap } from "../theme/theme";
 import type { AppUser } from "../user/user";
+import { ProjectAccessPage } from "./ProjectAccessPage";
 import { emptyProject, ProjectForm } from "./ProjectForm";
+import { ProjectSettingsSection } from "./ProjectSettingsSection";
 import {
   addedIdsFromBound,
   draftsFromBound,
@@ -46,6 +48,7 @@ export function ProjectEditPage({
   const [integrationDrafts, setIntegrationDrafts] = useState<Record<string, Record<string, string>>>({});
   const [addedIds, setAddedIds] = useState<string[]>([]);
   const [draftsReady, setDraftsReady] = useState(false);
+  const [accessExpanded, setAccessExpanded] = useState(false);
 
   useEffect(() => {
     if (project) {
@@ -103,9 +106,40 @@ export function ProjectEditPage({
   }
 
   const pending = save.isPending || remove.isPending;
+  const accessSection = (
+    <ProjectSettingsSection title="Access" expanded={accessExpanded} onChange={setAccessExpanded}>
+      <ProjectAccessPage embedded user={user} projectId={projectId} onNavigate={onNavigate} />
+    </ProjectSettingsSection>
+  );
+  const integrationsSection = (
+    <ProjectIntegrations
+      projectId={projectId}
+      catalog={catalog.data ?? []}
+      bound={bound.data ?? []}
+      addedIds={addedIds}
+      drafts={integrationDrafts}
+      catalogError={catalog.error instanceof Error ? catalog.error.message : null}
+      boundError={bound.error instanceof Error ? bound.error.message : null}
+      pending={pending}
+      onDrafts={setIntegrationDrafts}
+      onAdd={(integrationId) => {
+        setAddedIds((current) => (current.includes(integrationId) ? current : [...current, integrationId]));
+        setIntegrationDrafts((current) => ({ ...current, [integrationId]: current[integrationId] ?? {} }));
+      }}
+      onRemoved={(integrationId) => {
+        setAddedIds((current) => current.filter((id) => id !== integrationId));
+        setIntegrationDrafts((current) => {
+          const next = { ...current };
+          delete next[integrationId];
+          return next;
+        });
+        void queryClient.invalidateQueries({ queryKey: ["project-integrations", projectId] });
+      }}
+    />
+  );
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 640 }}>
+    <Stack spacing={2} sx={{ width: "100%", maxWidth: 900, mx: "auto" }}>
       <Typography variant="h5" component="h1" sx={{ mb: `${headingGap}px` }}>
         {project?.name ?? "Project"}
       </Typography>
@@ -117,6 +151,9 @@ export function ProjectEditPage({
             value={draft}
             projectId={projectId}
             pending={pending}
+            groupSettingsSections
+            beforeTestcaseSettings={accessSection}
+            afterTestcaseSettings={integrationsSection}
             error={
               save.error instanceof Error
                 ? save.error.message
@@ -125,30 +162,6 @@ export function ProjectEditPage({
                   : null
             }
             onChange={setDraft}
-          />
-          <ProjectIntegrations
-            projectId={projectId}
-            catalog={catalog.data ?? []}
-            bound={bound.data ?? []}
-            addedIds={addedIds}
-            drafts={integrationDrafts}
-            catalogError={catalog.error instanceof Error ? catalog.error.message : null}
-            boundError={bound.error instanceof Error ? bound.error.message : null}
-            pending={pending}
-            onDrafts={setIntegrationDrafts}
-            onAdd={(integrationId) => {
-              setAddedIds((current) => (current.includes(integrationId) ? current : [...current, integrationId]));
-              setIntegrationDrafts((current) => ({ ...current, [integrationId]: current[integrationId] ?? {} }));
-            }}
-            onRemoved={(integrationId) => {
-              setAddedIds((current) => current.filter((id) => id !== integrationId));
-              setIntegrationDrafts((current) => {
-                const next = { ...current };
-                delete next[integrationId];
-                return next;
-              });
-              void queryClient.invalidateQueries({ queryKey: ["project-integrations", projectId] });
-            }}
           />
           <Stack direction="row" spacing={1} alignItems="center">
             <Button disabled={pending} onClick={() => onNavigate(`/projects/${projectId}`)}>
